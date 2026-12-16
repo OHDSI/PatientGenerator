@@ -198,18 +198,20 @@ cdmTableServer <- function(
         }, ignoreInit = TRUE)
       })
 
-      # Observe the event id to update its corresponding fields in the interface
+      # Test sets can reuse both the person ID and the event ID.
       observeEvent(
-        input[[table_event_id]],
+        list(person_id_selected(), input[[table_event_id]]),
         {
-          req(input[[table_event_id]])
+          req(person_id_selected(), input[[table_event_id]])
 
           # Retrieve row
           cdmTable <- cdm[[id]]$data()
           cdmTableRow <- cdmTable |>
             filter(
-              .data[[table_event_id]] == input[[table_event_id]] |> as.integer()
+              .data$person_id == as.integer(person_id_selected()),
+              .data[[table_event_id]] == as.integer(input[[table_event_id]])
             )
+          req(nrow(cdmTableRow) > 0)
 
           # Update
           updateInputs(
