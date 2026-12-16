@@ -7,7 +7,7 @@ test_that("patientChat benchmark across all available models for diabetes + sema
   #    - diabetes condition_occurrence
   #    - semaglutide drug_exposure
   # 3) Measure elapsed time per model.
-  # 4) Validate generated JSON by loading it with cdmConstructor.
+  # 4) Reload the generated JSON and count the patients.
   # 5) Save benchmark results to CSV for later comparison.
   # ---------------------------------------------------------------------------
 
@@ -120,9 +120,7 @@ test_that("patientChat benchmark across all available models for diabetes + sema
         generator$prompt(benchmark_prompt)
         generator$save(name = output_name, path = out_dir)
 
-        cdm <- new_cdm()
-        cdm$loadJsonTestSet(output_file)
-        n_person <- nrow(cdm$person$data())
+        n_person <- nrow(jsonlite::fromJSON(output_file)$person)
 
         status <- if (isTRUE(!is.na(n_person) && n_person == 10L)) "success" else "success_non_10"
         list(

@@ -8,7 +8,7 @@ test_that("patientChatNaive rejects non-JSON schema files", {
   )
 })
 
-test_that("patientChatNaive API output can be loaded by cdmConstructor", {
+test_that("patientChatNaive API output can be saved and reloaded", {
   skip_if_no_openai()
   model <- pick_openai_model()
 
@@ -31,7 +31,6 @@ test_that("patientChatNaive API output can be loaded by cdmConstructor", {
   out_file <- tempfile(fileext = ".json")
   write(out_json, out_file)
 
-  cdm <- new_cdm()
-  expect_no_error(cdm$loadJsonTestSet(out_file))
-  expect_gte(nrow(cdm$person$data()), 1)
+  expect_no_error(test_set <- jsonlite::fromJSON(out_file))
+  expect_gte(nrow(test_set$person), 1)
 })

@@ -12,13 +12,9 @@ check](https://github.com/OHDSI/PatientGenerator/actions/workflows/R-CMD-check.y
 experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
 
-`PatientGenerator` facilitates the creation of synthetic test datasets
-for the OMOP Common Data Model (CDM) using two complementary approaches:
-
-- **`patientChat`**: Generates structured patient JSON files using Large
-  Language Models (LLMs).
-- **`patientDesigner`**: Provides a D3-based Shiny interface for
-  reviewing and editing CDM test sets.
+`PatientGenerator` generates synthetic test datasets for the OMOP Common
+Data Model (CDM). Use `patientChat` to refine a dataset over several
+prompts or `patientChatNaive()` to generate one from a single prompt.
 
 ### Installation
 
@@ -30,13 +26,24 @@ install.packages("PatientGenerator")
 remotes::install_github("OHDSI/PatientGenerator")
 ```
 
-### Workflow Overview
+### Migrating to PatientDesigner
 
-1.  **Generate** an initial synthetic cohort using `patientChat`.
-2.  **Save** JSON test sets to the local filesystem.
-3.  **Refine** patients using `patientDesigner()`.
-    - Utilize built-in concept search (powered by `hecateSearch`) during
-      table editing.
+The Shiny editor and vocabulary search moved to
+[PatientDesigner](https://github.com/mi-erasmusmc/PatientDesigner).
+Install it to use the editor or run scripts that call the old functions.
+
+``` r
+remotes::install_github("mi-erasmusmc/PatientDesigner")
+PatientDesigner::patientDesigner()
+```
+
+Starting with PatientGenerator 0.3.0, replace `PatientGenerator::` with
+`PatientDesigner::` for `patientDesigner()`, `getTestSets()`,
+`hecateClient()`, `hecateSearch()`, `conceptSearchUI()` and
+`conceptSearchServer()`. The original calls issue a deprecation warning
+and forward to PatientDesigner. For publishing, set
+`publishDir = file.path(getwd(), "PatientGeneratorApp")` to keep the
+previous directory when switching to the new launcher.
 
 ### Synthetic Patient Generation with `patientChat`
 
@@ -142,13 +149,12 @@ cdm$person |>
 ```
 
     #> cdm$person |> collect() |> head(5)
-    #>    person_id gender_concept_id year_of_birth person_source_value
-    #>        <int>             <int>         <int>              <char>
-    #> 1:         1              8532          1962                P001
-    #> 2:         2              8532          1970                P002
-    #> 3:         3              8532          1958                P003
-    #> 4:         4              8532          1981                P004
-    #> 5:         5              8532          1967                P005
+    #>   person_id gender_concept_id year_of_birth person_source_value
+    #> 1         1              8532          1970                P001
+    #> 2         2              8532          1982                P002
+    #> 3         3              8532          1965                P003
+    #> 4         4              8532          1976                P004
+    #> 5         5              8532          1990                P005
 
 ### Iterative Refinement
 
@@ -160,13 +166,12 @@ patientGenerator$prompt("Remove all male patients")
 ```
 
     #> cdm$person |> collect() |> head(5)
-    #>    person_id gender_concept_id year_of_birth person_source_value
-    #>        <int>             <int>         <int>              <char>
-    #> 1:         1              8532          1962                P001
-    #> 2:         2              8532          1970                P002
-    #> 3:         3              8532          1958                P003
-    #> 4:         4              8532          1981                P004
-    #> 5:         5              8532          1967                P005
+    #>   person_id gender_concept_id year_of_birth person_source_value
+    #> 1         1              8532          1970                P001
+    #> 2         2              8532          1982                P002
+    #> 3         3              8532          1965                P003
+    #> 4         4              8532          1976                P004
+    #> 5         5              8532          1990                P005
 
 ### Testing a provider from a local checkout
 
@@ -182,51 +187,3 @@ withr::with_envvar(
   testthat::test_local(filter = "^provider-live$")
 )
 ```
-
-### Visual Review and Editing with `patientDesigner()`
-
-Launch the interactive editor to review and refine datasets:
-
-``` r
-PatientGenerator::patientDesigner()
-```
-
-The interface supports:
-
-- Loading existing JSON test sets.
-- Interactive CRUD operations (Create, Read, Update, Delete) on CDM
-  tables.
-- Visual timeline inspection and table previews.
-- Exporting updated test sets to JSON.
-
-### Concept Search with Hecate
-
-`patientDesigner` integrates a concept search module powered by
-`hecateSearch()`. This allows users to search for and insert valid OMOP
-concept IDs directly into the CDM tables.
-
-Configure Hecate globally via environment variables:
-
-``` r
-Sys.setenv(
-  HECATE_BASE_URL = "https://your-hecate-server/api",
-  HECATE_API_KEY = "your-api-key"
-)
-```
-
-Or via package options:
-
-``` r
-options(PatientGenerator.hecate = list(
-  base_url = "https://your-hecate-server/api",
-  timeout_ms = 15000,
-  api_key = "your-api-key"
-))
-```
-
-### Further Documentation
-
-- **Vignette**:
-  `vignette("shiny-integration", package = "PatientGenerator")`
-- **Reference**: Detailed API documentation and benchmarks are available
-  on the GitHub Pages site.
