@@ -15,7 +15,6 @@ test_that("patientChatNaive API output can be loaded by cdmConstructor", {
   schema <- system.file("jsonSchemas", "cdm54schema-complete.json", package = "PatientGenerator")
   response <- patientChatNaive(
     prompt = "Generate exactly 1 patient in OMOP-CDM v5.4.",
-    provider = "openai",
     model = model,
     jsonSchemaPath = schema
   )

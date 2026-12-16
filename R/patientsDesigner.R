@@ -1,3 +1,19 @@
+designerTableChoices <- function() {
+  table_labels <- c(
+    observation_period = "Observation Period",
+    condition_occurrence = "Condition Occurrence",
+    drug_exposure = "Drug Exposure",
+    measurement = "Measurement",
+    procedure_occurrence = "Procedure Occurrence",
+    observation = "Observation",
+    death = "Death",
+    pregnancy = "Pregnancy",
+    fact_relationship = "Fact Relationship"
+  )
+  table_names <- supportedCdmTables()
+  stats::setNames(table_names, table_labels[table_names])
+}
+
 #' `patientDesigner()` is a visual interface based on D3 to construct test datasets for the OMOP-CDM
 #'
 #' @param path Optional folder containing JSON test sets.
@@ -9,6 +25,8 @@
 #' already exists.
 #' @param launch.browser Passed to `shiny::runApp()` when `makePublishable` is TRUE.
 #' @param includeChat If TRUE, include the chat-driven dataset generator tab.
+#' @param visibleTables Optional character vector of event tables to show when
+#' the Designer opens. `NULL` shows all supported event tables.
 #' @returns A Shiny app
 #' @import r2d3 shiny bslib dplyr
 #' @importFrom stats setNames
@@ -20,14 +38,28 @@ patientDesigner <- function(path = NULL,
                             publishDir = file.path(getwd(), "PatientGeneratorApp"),
                             overwritePublishDir = FALSE,
                             launch.browser = FALSE,
-                            includeChat = FALSE) {
+                            includeChat = FALSE,
+                            visibleTables = NULL) {
+
+  if (!is.null(visibleTables)) {
+    checkmate::assertCharacter(visibleTables, any.missing = FALSE)
+    unsupported_tables <- setdiff(visibleTables, supportedCdmTables())
+    if (length(unsupported_tables) > 0) {
+      stop(
+        "'visibleTables' contains unsupported table(s): ",
+        paste(unsupported_tables, collapse = ", "),
+        call. = FALSE
+      )
+    }
+  }
 
   if (isTRUE(makePublishable)) {
     publishDir <- preparePublishablePatientDesigner(
       path = path,
       publishDir = publishDir,
       overwritePublishDir = overwritePublishDir,
-      includeChat = includeChat
+      includeChat = includeChat,
+      visibleTables = visibleTables
     )
     if (launch.browser) {
       options(shiny.launch.browser = TRUE)
@@ -108,8 +140,19 @@ patientDesigner <- function(path = NULL,
     )
   )
 
+  table_choices <- designerTableChoices()
+  event_tables <- unname(table_choices)
+  initial_visible_tables <- visibleTables %||% event_tables
+  visible_event_tables_condition <- paste0(
+    "input.visible_tables && [",
+    paste(shQuote(event_tables), collapse = ", "),
+    "].some(function(table) { return input.visible_tables.indexOf(table) >= 0; })"
+  )
+
   designerPanel <- tagList(
-    tabsetPanel(
+    conditionalPanel(
+      condition = visible_event_tables_condition,
+      tabsetPanel(
       id = "cdm_table_tabs",
       tabPanel(
         "Observation Period",
@@ -145,6 +188,17 @@ patientDesigner <- function(path = NULL,
         "Death",
         cdmTableUI(id = "death"),
         value = "death_module"
+      ),
+      tabPanel(
+        "Pregnancy",
+        cdmTableUI(id = "pregnancy"),
+        value = "pregnancy_module"
+      ),
+      tabPanel(
+        "Fact Relationship",
+        factRelationshipUI(id = "fact_relationship"),
+        value = "fact_relationship_module"
+      )
       )
     ),
     tabsetPanel(
@@ -167,7 +221,9 @@ patientDesigner <- function(path = NULL,
         tableOutput("measurementTable"),
         tableOutput("procedureOccurrenceTable"),
         tableOutput("observationTable"),
-        tableOutput("deathTable")
+        tableOutput("deathTable"),
+        tableOutput("pregnancyTable"),
+        tableOutput("factRelationshipTable")
       )
     )
   )
@@ -282,6 +338,18 @@ patientDesigner <- function(path = NULL,
           "Download Test Set as XLSX",
           icon = icon("download")
         ),
+        hr(),
+        selectizeInput(
+          "visible_tables",
+          "Visible tables",
+          choices = table_choices,
+          selected = initial_visible_tables,
+          multiple = TRUE,
+          options = list(
+            plugins = list("remove_button"),
+            placeholder = "Select tables"
+          )
+        ),
         position = c("left"),
         open = "open"
         # selectInput("theme", "Bootswatch theme:", bootswatch_themes, selected = "flatly")
@@ -310,6 +378,8 @@ patientDesigner <- function(path = NULL,
     # TRIGGERS
     file_refresh_trigger <- reactiveVal(0)
     loaded_listeners <- reactiveVal(character(0))
+    active_test_set <- reactiveVal(NULL)
+    default_test_set_loaded <- reactiveVal(FALSE)
     data_version <- reactiveVal(0)
     chat_generator <- reactiveVal(NULL)
     chat_json <- reactiveVal(NULL)
@@ -322,11 +392,38 @@ patientDesigner <- function(path = NULL,
     
     # Create CDM object
     cdm <- cdmConstructor$new()
+
+    observeEvent(input$visible_tables, {
+      visible_tables <- input$visible_tables %||% character()
+      visible_event_tables <- intersect(event_tables, visible_tables)
+      current_tab <- input$cdm_table_tabs %||% ""
+
+      for (table_name in event_tables) {
+        tab_target <- paste0(table_name, "_module")
+        if (table_name %in% visible_event_tables) {
+          showTab("cdm_table_tabs", target = tab_target, session = session)
+        } else {
+          hideTab("cdm_table_tabs", target = tab_target, session = session)
+        }
+      }
+
+      if (
+        length(visible_event_tables) > 0 &&
+          !current_tab %in% paste0(visible_event_tables, "_module")
+        ) {
+        updateTabsetPanel(
+          session,
+          "cdm_table_tabs",
+          selected = paste0(visible_event_tables[[1]], "_module")
+        )
+      }
+    }, ignoreInit = FALSE)
     
     # Wipe clean
     observeEvent(input$new_test_set, {
       # browser()
       cdm$reset()
+      active_test_set(NULL)
       data_version(data_version() + 1)
     })
 
@@ -356,6 +453,7 @@ patientDesigner <- function(path = NULL,
         return(invisible(NULL))
       }
 
+      active_test_set(NULL)
       data_version(data_version() + 1)
 
       if (length(result$ignored) > 0) {
@@ -384,19 +482,42 @@ patientDesigner <- function(path = NULL,
         full.names = FALSE
       )
     })
+
+    load_test_set <- function(filename) {
+      result <- tryCatch(
+        cdm$loadJsonTestSet(file.path(get_test_dir(), filename)),
+        error = function(e) e
+      )
+
+      if (inherits(result, "error")) {
+        showNotification(
+          glue::glue("Could not load {filename}. {conditionMessage(result)}"),
+          type = "error",
+          duration = 8
+        )
+        return(FALSE)
+      }
+
+      active_test_set(filename)
+      data_version(data_version() + 1)
+      TRUE
+    }
     
     # Render list UI
     output$sidebar_file_list <- renderUI({
       files <- current_files()
+      selected_file <- active_test_set()
       
-      tagList(
+      tags$div(
+        class = "list-group list-group-flush",
         lapply(files, function(f) {
-          # ID includes extension to be unique and consistent
-          # Display name removes extension for looks
           actionLink(
             inputId = paste0("link_", f),
             label = tools::file_path_sans_ext(f),
-            class = "text-reset text-decoration-none d-block mb-1"
+            class = paste(
+              "list-group-item list-group-item-action border-0 rounded-2",
+              if (identical(f, selected_file)) "active"
+            )
           )
         })
       )
@@ -413,14 +534,19 @@ patientDesigner <- function(path = NULL,
         id <- paste0("link_", filename)
         
         observeEvent(input[[id]], {
-          path <- file.path(get_test_dir(), filename)
-          cdm$loadJsonTestSet(path)
-          data_version(data_version() + 1)
+          load_test_set(filename)
         })
       })
       
       if (length(new_files) > 0) {
         loaded_listeners(c(existing, new_files))
+      }
+
+      if (!default_test_set_loaded()) {
+        default_test_set_loaded(TRUE)
+        if (length(files) > 0) {
+          load_test_set(files[[1]])
+        }
       }
     })
     
@@ -460,6 +586,7 @@ patientDesigner <- function(path = NULL,
       )
       
       file_refresh_trigger(file_refresh_trigger() + 1)
+      active_test_set(new_name)
       removeModal()
     })
 
@@ -644,6 +771,7 @@ patientDesigner <- function(path = NULL,
           return(invisible(NULL))
         }
 
+        active_test_set(NULL)
         data_version(data_version() + 1)
         chat_status("Loaded chat dataset into the designer.")
         showNotification(
@@ -654,26 +782,6 @@ patientDesigner <- function(path = NULL,
       })
     }
     
-    
-    ##### Load JSON Test Set
-    lapply(
-      getTestSets(
-        path = get_test_dir()),
-      function(filename) {
-        id <- paste0("link_", filename)
-        observeEvent(input[[id]], {
-          path <- file.path(
-            get_test_dir(),
-            paste(
-              filename,
-              "json",
-              sep = "."
-            )
-          )
-          cdm$loadJsonTestSet(path)
-          data_version(data_version() + 1)
-        })
-      })
     
     ##### PERSON TABLE
     
@@ -734,6 +842,12 @@ patientDesigner <- function(path = NULL,
       updateTableIdsNs(
         cdm = cdm,
         type = "drug_exposure",
+        input_person_id = person_module,
+        session = session
+      )
+      updateTableIdsNs(
+        cdm = cdm,
+        type = "pregnancy",
         input_person_id = person_module,
         session = session
       )
@@ -866,6 +980,38 @@ patientDesigner <- function(path = NULL,
       death_module$elongation_click()
       formatDateColumns(cdm$death$data())
     })
+
+    # PREGNANCY TABLE
+    pregnancy_module <- cdmTableServer(
+      id = "pregnancy",
+      cdm = cdm,
+      person_id_selected = person_module,
+      syncing = syncing
+    )
+
+    output$pregnancyTable <- renderTable({
+      data_version()
+      pregnancy_module$add_click()
+      pregnancy_module$delete_click()
+      pregnancy_module$field_update()
+      pregnancy_module$elongation_click()
+      formatDateColumns(cdm$pregnancy$data())
+    })
+
+    ##### FACT RELATIONSHIP TABLE
+    fact_relationship_module <- factRelationshipServer(
+      id = "fact_relationship",
+      cdm = cdm,
+      data_version = data_version
+    )
+
+    output$factRelationshipTable <- renderTable({
+      data_version()
+      fact_relationship_module$add_click()
+      fact_relationship_module$delete_click()
+      fact_relationship_module$field_update()
+      cdm$fact_relationship$data()
+    })
     
     # CDM Data Timeline
     cdmDataTimeline <- reactive({
@@ -904,6 +1050,10 @@ patientDesigner <- function(path = NULL,
       death_module$add_click(),
       death_module$delete_click(),
       death_module$elongation_click(),
+      pregnancy_module$add_click(),
+      pregnancy_module$delete_click(),
+      pregnancy_module$field_update(),
+      pregnancy_module$elongation_click(),
       ignoreInit = FALSE
     )
     
@@ -1006,7 +1156,8 @@ patientDesigner <- function(path = NULL,
 preparePublishablePatientDesigner <- function(path,
                                               publishDir,
                                               overwritePublishDir,
-                                              includeChat = FALSE) {
+                                              includeChat = FALSE,
+                                              visibleTables = NULL) {
   templateDir <- system.file("shiny", package = "PatientGenerator")
   if (!nzchar(templateDir) || !dir.exists(templateDir)) {
     stop("Packaged Shiny template directory not found.", call. = FALSE)
@@ -1057,6 +1208,8 @@ preparePublishablePatientDesigner <- function(path,
       paste0(
         "PatientGenerator::patientDesigner(path = path, includeChat = ",
         if (isTRUE(includeChat)) "TRUE" else "FALSE",
+        ", visibleTables = ",
+        deparse(visibleTables, width.cutoff = 500),
         ")"
       )
     ),

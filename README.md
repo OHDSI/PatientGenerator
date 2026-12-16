@@ -6,8 +6,8 @@
 [![CRAN
 status](https://www.r-pkg.org/badges/version/PatientGenerator)](https://CRAN.R-project.org/package=PatientGenerator)
 [![R CMD
-check](https://github.com/mi-erasmusmc/PatientGenerator/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/mi-erasmusmc/PatientGenerator/actions/workflows/R-CMD-check.yaml)
-[![codecov](https://codecov.io/gh/mi-erasmusmc/PatientGenerator/graph/badge.svg)](https://app.codecov.io/gh/mi-erasmusmc/PatientGenerator)
+check](https://github.com/OHDSI/PatientGenerator/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/OHDSI/PatientGenerator/actions/workflows/R-CMD-check.yaml)
+[![codecov](https://codecov.io/gh/OHDSI/PatientGenerator/graph/badge.svg)](https://app.codecov.io/gh/OHDSI/PatientGenerator)
 [![Lifecycle:
 experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
@@ -20,14 +20,14 @@ for the OMOP Common Data Model (CDM) using two complementary approaches:
 - **`patientDesigner`**: Provides a D3-based Shiny interface for
   reviewing and editing CDM test sets.
 
-The package also includes support for Hecate-powered concept lookups to
-ensure valid OMOP concept codes.
-
 ### Installation
 
 ``` r
+# From CRAN
+install.packages("PatientGenerator")
+
 # install.packages("remotes")
-remotes::install_github("mi-erasmusmc/PatientGenerator")
+remotes::install_github("OHDSI/PatientGenerator")
 ```
 
 ### Workflow Overview
@@ -40,18 +40,17 @@ remotes::install_github("mi-erasmusmc/PatientGenerator")
 
 ### Synthetic Patient Generation with `patientChat`
 
-Set an `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` environment variable (e.g., via
-`usethis::edit_r_environ()`) to enable LLM access to OpenAI or Anthropic / Claude, respectively.<br>You must procure an API key yourself; alternatively, it is possible to use a local Ollama model.
+Set an `OPENAI_API_KEY` environment variable (e.g., via
+`usethis::edit_r_environ()`) to enable LLM access.
 
 Available models can be listed using
-`PatientGenerator::availableModels(provider)`.
+`PatientGenerator::availableModels()`.
 
 ``` r
 library(PatientGenerator)
 
 patientGenerator <- patientChat$new(
-  provider = "openai", # Possible options are "openai", "anthropic", or "ollama"
-  model = "gpt-5.4",
+  model = "gpt-5.6-luna",
   echo = "none"
 )
 ```
@@ -67,55 +66,60 @@ patientGenerator$prompt(
      - 10 adult patients
      - 5 female
      - 5 male
-
+  
    Observation Period:
      - Start date between date of birth and 2025-12-31
-
+  
    Condition Occurrence:
      - All patients must have Diabetes (condition_concept_id: 201826)
      - Start date between 2015-01-01 and 2020-12-31
-
+  
    Drug Exposure:
      - All patients must have Semaglutide (drug_concept_id: 19079450)
      - Exposure within 30 days post-index date
-
+  
    Measurement:
      - All patients must have Fasting glucose (measurement_concept_id: 3018251)
-
+  
    Procedure Occurrence:
      - 50% of patients must have Amputation of toe (procedure_concept_id: 4159766)
-
+  
    Output Requirements:
      - Populate only the tables specified in this prompt"
 )
 ```
 
-### Integration with `testthat`
+### Integration with `testthat` and `TestGenerator`
 
-Save the generated dataset as a JSON file and utilize
-`TestGenerator::patientsCDM` to instantiate a CDM reference.
+Save the generated dataset as a JSON file.
 
 ``` r
 patientGenerator$save(name = "diabetes-patients")
+```
+
+Then, you can instantiate a CDM reference.
+
+``` r
+library(TestGenerator)
 
 cdm <- TestGenerator::patientsCDM(
   testName = "diabetes-patients",
   cdmVersion = "5.4"
 )
 
-cdm$person |>
-  collect() |>
+cdm$person |> 
+  collect() |> 
   print()
 ```
 
     #> cdm$person |> collect() |> head(5)
     #>    person_id gender_concept_id year_of_birth person_source_value
     #>        <int>             <int>         <int>              <char>
-    #> 1:         1              8532          1965              SYN001
-    #> 2:         2              8532          1972              SYN002
-    #> 3:         3              8532          1958              SYN003
-    #> 4:         4              8532          1981              SYN004
-    #> 5:         5              8532          1949              SYN005
+    #> 1:         1              8532          1962                P001
+    #> 2:         2              8532          1970                P002
+    #> 3:         3              8532          1958                P003
+    #> 4:         4              8532          1981                P004
+    #> 5:         5              8532          1967                P005
 
 ### Iterative Refinement
 
@@ -129,11 +133,11 @@ patientGenerator$prompt("Remove all male patients")
     #> cdm$person |> collect() |> head(5)
     #>    person_id gender_concept_id year_of_birth person_source_value
     #>        <int>             <int>         <int>              <char>
-    #> 1:         1              8532          1965              SYN001
-    #> 2:         2              8532          1972              SYN002
-    #> 3:         3              8532          1958              SYN003
-    #> 4:         4              8532          1981              SYN004
-    #> 5:         5              8532          1949              SYN005
+    #> 1:         1              8532          1962                P001
+    #> 2:         2              8532          1970                P002
+    #> 3:         3              8532          1958                P003
+    #> 4:         4              8532          1981                P004
+    #> 5:         5              8532          1967                P005
 
 ### Visual Review and Editing with `patientDesigner()`
 

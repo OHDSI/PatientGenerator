@@ -10,6 +10,8 @@ cdmConstructor <- R6::R6Class(
     procedure_occurrence = NULL,
     observation = NULL,
     death = NULL,
+    pregnancy = NULL,
+    fact_relationship = NULL,
     initialize = function(tables = supportedCdmTables()) {
       self$tables <- tables
       self$person <- personTable$new()
@@ -59,7 +61,16 @@ cdmConstructor <- R6::R6Class(
           }
           if (stringr::str_detect(col_name, "date")) {
             as.Date(value)
-          } else if (stringr::str_detect(col_name, "concept") & !stringr::str_detect(col_name, "gender")) {
+          } else if (
+            stringr::str_detect(col_name, "concept") ||
+              col_name %in% c(
+                "gestational_length_in_day",
+                "pregnancy_outcome",
+                "pregnancy_mode_delivery",
+                "pregnancy_single",
+                "prev_pregnancy_gravidity"
+              )
+            ) {
             as.integer(value)
           } else {
             as.character(value)
@@ -90,6 +101,37 @@ cdmConstructor <- R6::R6Class(
         fill = TRUE
         )
       },
+    # Add a row to a table that is not a person-level event table (for
+    # example, fact_relationship, which has a composite key and no person_id).
+    addRow = function(...) {
+      input_data <- list(...)
+      if (!all(names(input_data) %in% names(private$.columnNames))) {
+        stop("Error: one or more supplied columns are not from this CDM table")
+      }
+      new_row <- private$.constructNewRow(input_data)
+      private$.data <- rbindlist(list(private$.data, new_row), fill = TRUE)
+      },
+    updateRow = function(row_index, ...) {
+      checkmate::assertInt(row_index, lower = 1)
+      if (row_index > nrow(private$.data)) {
+        stop("Error: row_index is outside this CDM table")
+      }
+      new_data <- list(...)
+      if (!all(names(new_data) %in% names(private$.columnNames))) {
+        stop("Error: one or more supplied columns are not from this CDM table")
+      }
+      for (col_name in names(new_data)) {
+        data.table::set(private$.data, i = row_index, j = col_name,
+                        value = new_data[[col_name]])
+      }
+      },
+    deleteRow = function(row_index) {
+      checkmate::assertInt(row_index, lower = 1)
+      if (row_index > nrow(private$.data)) {
+        stop("Error: row_index is outside this CDM table")
+      }
+      private$.data <- private$.data[-row_index]
+      },
     update = function(event_id, ...) {
       new_data <- list(...)
       if (!all(names(new_data) %in% names(private$.columnNames))) {
@@ -113,7 +155,16 @@ cdmConstructor <- R6::R6Class(
         for (col_name in names(new_data)) {
           if (stringr::str_detect(col_name, "date")) {
             new_value <- new_data[[col_name]] |> as.Date()
-          } else if (stringr::str_detect(col_name, "concept") & !stringr::str_detect(col_name, "gender")) {
+          } else if (
+            stringr::str_detect(col_name, "concept") ||
+              col_name %in% c(
+                "gestational_length_in_day",
+                "pregnancy_outcome",
+                "pregnancy_mode_delivery",
+                "pregnancy_single",
+                "prev_pregnancy_gravidity"
+              )
+            ) {
             new_value <- new_data[[col_name]] |> as.integer()
           } else {
             new_value <- new_data[[col_name]] |> as.character()
@@ -193,7 +244,6 @@ cdmConstructor <- R6::R6Class(
     },
     # Add data from json test set
     loadJsonTestSet = function(path) {
-      self$reset()
       # cdm_schema <- jsonvalidate::json_validator(
       #   system.file("jsonSchemas",
       #               "cdm54schema-complete.json",
@@ -235,6 +285,8 @@ cdmConstructor <- R6::R6Class(
 
         table_data
       }
+      # Prepare every table before replacing the current test set.
+      imported_tables <- list()
       currentTables <- names(jsonData)
       # Check for the expected columns in the CDM
       for (tableName in currentTables) {
@@ -255,9 +307,14 @@ cdmConstructor <- R6::R6Class(
               list(columnNames(tableName), table_data),
               fill = TRUE
               )
-            self[[tableName]]$load(table_data)
+            imported_tables[[tableName]] <- table_data
           }
         }
+      }
+
+      self$reset()
+      for (tableName in names(imported_tables)) {
+        self[[tableName]]$load(imported_tables[[tableName]])
       }
     },
     # Reset
@@ -317,13 +374,17 @@ cdmConstructor <- R6::R6Class(
       cdm_data <- list(
         person = self$person$data()
         )
-      cdm_data <- c(
-        cdm_data,
-        stats::setNames(
-          lapply(self$tables, function(table_name) self[[table_name]]$data()),
-          self$tables
-          )
-        )
+      table_data <- stats::setNames(
+        lapply(self$tables, function(table_name) self[[table_name]]$data()),
+        self$tables
+      )
+      # Pregnancy is a PatientGenerator extension rather than an OMOP CDM
+      # table. Excluding an empty instance preserves compatibility with
+      # downstream OMOP tooling that rejects unknown tables.
+      if (!is.null(table_data$pregnancy) && nrow(table_data$pregnancy) == 0) {
+        table_data$pregnancy <- NULL
+      }
+      cdm_data <- c(cdm_data, table_data)
 
         cdm_data_json <- jsonlite::toJSON(
           cdm_data,
@@ -367,9 +428,10 @@ cdmConstructor <- R6::R6Class(
     # Export data to json
     getCdmDataTimeline = function() {
       if (self$person$data() |> length() > 0) {
+        timeline_tables <- setdiff(self$tables, "fact_relationship")
         tables_timeline <- setNames(
           lapply(
-            self$tables, 
+            timeline_tables,
             function(table_name) {
               id_col <- self[[table_name]]$tableNameId()
               concept_col <- self[[table_name]]$tableNameConceptId()
@@ -427,7 +489,7 @@ cdmConstructor <- R6::R6Class(
               }
             }
           ),
-          basename(self$tables)
+          basename(timeline_tables)
         )
         
         data_timeline <- rbindlist(
@@ -557,6 +619,13 @@ cdmConstructor <- R6::R6Class(
         )
     },
     .normalizeImportedTable = function(tableName, table_data) {
+      annotation_columns <- names(table_data)[
+        tolower(names(table_data)) %in% c("comment", "comments")
+      ]
+      if (length(annotation_columns) > 0) {
+        table_data[, (annotation_columns) := NULL]
+      }
+
       if (identical(tableName, "death")) {
         unsupported_id_columns <- intersect(
           c("death_id", "death_occurrence_id"),
@@ -597,6 +666,17 @@ cdmConstructor <- R6::R6Class(
             32817L,
             44191562L
             )
+        } else if (private$.tableName == "pregnancy") {
+          column_names <- c(
+            "pregnancy_start_date",
+            "pregnancy_end_date",
+            "gestational_length_in_day"
+          )
+          values <- list(
+            as.Date("2010-02-28"),
+            as.Date("2010-11-22"),
+            267L
+          )
         } else if (private$.tableName %in% c("measurement", "observation")) {
           # this table has no end date
           column_names <- column_names |> head(2)

@@ -52,6 +52,7 @@ patientChat <- R6::R6Class(
     #' @param system_prompt Initial system prompt to impose behaviour to the LLM
     #' @param provider The LLM provider; one of "openai" (default), "anthropic" or "ollama"
     #' @param model Such as "gpt-5.3". For a complete list, call patientChat$availableModels()
+    #' @param PET If TRUE, the JSON schema will include the Pregnancy Extention Table (PET)
     #' @param jsonSchemaPath The JSON schema to structure output from LLM
     #' @param echo How the output will be displayed in the console
     #' @param codelist_data A codelist with details to search for concepts ids
@@ -59,11 +60,12 @@ patientChat <- R6::R6Class(
     #' @return A new `Person` object.
     initialize = function(
       system_prompt = NULL,
-      provider = "openai",
-      model = "gpt-5.6-luna",
+      model = "gpt-5.4",
+      PET = FALSE,
       jsonSchemaPath = NULL,
-      echo = "none",
-      codelist_data = NULL
+      echo = c("none", "output", "all"),
+      codelist_data = NULL,
+      provider = "openai"
     ) {
 
       # Check API and available models -----------------------
@@ -74,7 +76,8 @@ patientChat <- R6::R6Class(
 
       # check JSON schema file -------------------------------
       private$.json_schema_check(
-        jsonSchemaPath
+        jsonSchemaPath,
+        PET
       )
 
       # System propmpt ---------------------------------------
@@ -275,15 +278,26 @@ patientChat <- R6::R6Class(
       }
     },
 
-    .json_schema_check = function(jsonSchemaPath) {
+    .json_schema_check = function(jsonSchemaPath, PET) {
+      checkmate::assertLogical(PET)
       if (is.null(jsonSchemaPath)) {
-        json_schema_path <- system.file(
-          "jsonSchemas",
-          "cdm54schema-complete.json",
-          package = "PatientGenerator"
+        if (isFALSE(PET)) {
+          json_schema_path <- system.file(
+            "jsonSchemas",
+            "cdm54schema-complete.json",
+            package = "PatientGenerator"
           )
-        checkmate::assertFileExists(json_schema_path)
-        self$json_schema_path <- json_schema_path
+          checkmate::assertFileExists(json_schema_path)
+          self$json_schema_path <- json_schema_path
+        } else {
+          json_schema_path <- system.file(
+            "jsonSchemas",
+            "cdm54schema-PET.json",
+            package = "PatientGenerator"
+          )
+          checkmate::assertFileExists(json_schema_path)
+          self$json_schema_path <- json_schema_path
+          }
         } else {
         checkmate::assertCharacter(jsonSchemaPath)
         checkmate::assertFileExists(jsonSchemaPath)

@@ -1,6 +1,6 @@
 test_that("Diabetes simple", {
   skip_if_no_openai()
-
+  
   expect_no_error({
     cdm <- TestGenerator::patientsCDM(
       testName = "diabetes_simple",
@@ -10,16 +10,16 @@ test_that("Diabetes simple", {
     cdm$condition_occurrence
     cdm$drug_exposure
   })
-
+  
 })
 
 test_that("Diabetes workflow prompt", {
   skip_if_no_openai()
-
-  # Get a glimpse of all available models
-  models <- PatientGenerator::availableModels("openai")
-
-  # Create a chat instance
+  
+  # Get a glimpse of all available models 
+  models <- PatientGenerator::availableModels()
+  
+  # Create a chat instance 
   patientGenerator <- patientChat$new(model = "gpt-5.5")
 
   # Prompt a detailed description of test patients
@@ -51,40 +51,40 @@ test_that("Diabetes workflow prompt", {
     - All patients in person have an observation period
     - Fill out end dates in every table where you can"
     )
-
-  # Save patients
+  
+  # Save patients 
   patientGenerator$save("test_diabetes_patients")
-
+  
   # JSON ready to load into TestGenerator and create a CDM reference
   cdm <- TestGenerator::patientsCDM(
     testName = "test_diabetes_patients",
     cdmVersion = "5.4"
   )
-
-  cdm$person |>
-    collect() |>
-    nrow() |>
+  
+  cdm$person |> 
+    collect() |> 
+    nrow() |> 
     expect_equal(10)
-
+  
   # Test number of females
-  cdm$person |>
-    collect() |>
-    dplyr::filter(gender_concept_id == 8532) |>
-    nrow() |>
+  cdm$person |> 
+    collect() |> 
+    dplyr::filter(gender_concept_id == 8532) |> 
+    nrow() |> 
     expect_equal(5)
-
+  
   cdm$condition_occurrence |>
     collect() |>
     pull(condition_start_date) |>
-    (\(x) all(x > as.Date("2015-01-01"), na.rm = TRUE))() |>
+    (\(x) all(x > as.Date("2015-01-01"), na.rm = TRUE))() |> 
     expect_true()
-
+  
  cdm$condition_occurrence |>
     collect() |>
     pull(condition_start_date) |>
-    (\(x) all(x < as.Date("2020-12-31"), na.rm = TRUE))() |>
+    (\(x) all(x < as.Date("2020-12-31"), na.rm = TRUE))() |> 
     expect_true()
-
+ 
  expect_no_error({
    cdm$diabetes_semaglutide <- CohortConstructor::conceptCohort(
      cdm = cdm,
@@ -96,18 +96,18 @@ test_that("Diabetes workflow prompt", {
      exit = "event_end_date"
    )
  })
-
+ 
  expect_no_error({
-   cdm$diabetes_semaglutide |>
-     CohortCharacteristics::summariseCharacteristics() |>
+   cdm$diabetes_semaglutide |> 
+     CohortCharacteristics::summariseCharacteristics() |> 
      CohortCharacteristics::tableCharacteristics(
        type = "flextable",
        style = "darwin"
      )
  })
-
+ 
  expect_no_error({
-   cdm$diabetes_semaglutide |>
+   cdm$diabetes_semaglutide |> 
      CohortCharacteristics::summariseCharacteristics(
        cohortId = 1, #diabetes
        cohortIntersectFlag = list(
@@ -115,25 +115,21 @@ test_that("Diabetes workflow prompt", {
          targetCohortId = "semaglutide",
          window = c(0, 30)
        )
-     ) |>
+     ) |> 
      CohortCharacteristics::tableCharacteristics(
        type = "flextable",
        style = "darwin"
      )
  })
-
  patientGenerator$prompt(
    "Within the current records in the drug exposure tables, each drug exposure should be 30 days long"
  )
-
  patientGenerator$save("test_diabetes_patients_30")
-
  cdm <- TestGenerator::patientsCDM(
    testName = "test_diabetes_patients_30",
    cdmVersion = "5.4"
  )
-
- cdm$drug_exposure %>%
+ cdm$drug_exposure %>% 
    select(person_id,
           drug_exposure_start_date,
           drug_exposure_end_date) %>%
@@ -142,17 +138,14 @@ test_that("Diabetes workflow prompt", {
      "drug_exposure_end_date"
      )
      ) %>%
-   pull(days) %>%
-   unique() %>%
+   pull(days) %>% 
+   unique() %>% 
    expect_equal(30)
-
 })
 
 test_that("Ovarian cancer stages", {
   skip_if_no_openai()
-
   patientGenerator <- PatientGenerator::patientChat$new()
-
   patientGenerator$prompt({
     "Five females (all over 18 years old) have an observation period from 2000 to 2024.
 
@@ -178,14 +171,71 @@ test_that("Ovarian cancer stages", {
       - **Female 5**:
       - No cancer stage measurement record"
   })
-
   patientGenerator$save("patient_chat_ovarian_stages")
-
   expect_no_error({
     cdm <- TestGenerator::patientsCDM(
       testName = "patient_chat_ovarian_stages",
       cdmVersion = "5.4"
     )
   })
-
 })
+
+test_that("pregnancy prompt", {
+  skip_if_no_openai()
+  model <- pick_openai_model()
+  patientGenerator <- patientChat$new(
+    model = "gpt-5.6-luna",
+    PET = TRUE
+  )
+  patientGenerator$prompt(
+    "Population (person table):
+    - 10 adult patients
+    - 5 female, use gender_concept_id = 8532
+    - 5 male, use gender_concept_id = 8507
+
+   Observation Period:
+    - Start date between date of birth each person and end of observation 2025-12-31
+
+   Condition Occurrence:
+    - All patients must have diabetes (condition_concept_id: 201826)
+
+   Pregnancy (extension table):
+    - All 5 females are pregnant. 
+    - 24 weeks before their condition occurrence of diabetes.
+    - Fill synthetic for all columns. 
+
+   Output Requirements:
+    - Fill only specified tables in this prompt
+    - All patients in person have an observation period
+    - Fill out end dates in every table where you can"
+  )
+  patientGenerator$save(
+    name = "pregnancy_test"
+  )
+  cdm <- TestGenerator::patientsCDM(
+    testName = "pregnancy_test",
+    cdmVersion = "5.4"
+  )
+  cdm$pregnancy |> 
+    collect() |> 
+    nrow() |> 
+    expect_equal(5)
+
+  cdm$pregnancy |> 
+    dplyr::collect() |> 
+    dplyr::select(
+      person_id,
+      pregnancy_start_date
+    ) |> 
+      dplyr::left_join(
+        select(collect(cdm$condition_occurrence), person_id, condition_start_date),
+        by = "person_id"
+      ) |> 
+        mutate(
+          difference_days = as.numeric(as.Date(pregnancy_start_date) - as.Date(condition_start_date)) / 7
+        ) |> 
+          pull(difference_days) |>
+          unique() |> 
+          expect_equal(-24)
+})
+

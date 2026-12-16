@@ -97,7 +97,13 @@ personServer <- function(id, cdm, trigger = NULL) {
     })
 
     # UPDATE INTERFACE
-    observeEvent(input$person_id, {
+    selected_person <- reactive({
+      # Reload the fields even when two test sets share the same person ID.
+      if (!is.null(trigger)) trigger()
+      input$person_id
+    })
+
+    observeEvent(selected_person(), {
       req(input$person_id)
       ids <- setdiff(columnNames(name = "person") |> names(), "person_id")
       updatePersonInputs(cdmPersonData = cdm$person$data(),
@@ -126,7 +132,7 @@ personServer <- function(id, cdm, trigger = NULL) {
 
     }, ignoreInit = TRUE)
 
-    return(reactive(input$person_id))
+    return(selected_person)
 
   })
 }

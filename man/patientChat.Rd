@@ -66,6 +66,7 @@ generator$save("my_test")
   system_prompt = NULL,
   provider = "openai",
   model = "gpt-5.4",
+  PET = FALSE,
   jsonSchemaPath = NULL,
   echo = c("none", "output", "all"),
   codelist_data = NULL
@@ -77,6 +78,7 @@ generator$save("my_test")
     \describe{
       \item{\code{system_prompt}}{Initial system prompt to impose behaviour to the LLM}
       \item{\code{model}}{Such as "gpt-5.3". For a complete list, call patientChat$availableModels()}
+      \item{\code{PET}}{If TRUE, the JSON schema will include the Pregnancy Extention Table (PET)}
       \item{\code{jsonSchemaPath}}{The JSON schema to structure output from LLM}
       \item{\code{echo}}{How the output will be displayed in the console}
       \item{\code{codelist_data}}{A codelist with details to search for concepts ids}
