@@ -1,5 +1,18 @@
 # Changelog
 
+## PatientGenerator 0.3.0
+
+- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+  [`getTestSets()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+  [`hecateClient()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+  [`hecateSearch()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+  [`conceptSearchUI()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  and
+  [`conceptSearchServer()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  are deprecated. Install PatientDesigner and use the same function
+  names with `PatientDesigner::`. Existing calls warn and forward to
+  PatientDesigner with their original defaults.
+
 ## PatientGenerator 0.2.5
 
 CRAN release: 2026-09-24
@@ -12,14 +25,14 @@ CRAN release: 2026-09-24
 
 CRAN release: 2026-09-15
 
-- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientDesigner.md)
+- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
   now has an option parameter to select tables to hide.
 
 - Pregnancy table support.
 
 ## PatientGenerator 0.2.3
 
-- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientDesigner.md)
+- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
   now includes arameter `includeChat`.
 
 ## PatientGenerator 0.2.2
@@ -28,7 +41,7 @@ CRAN release: 2026-09-15
 
 ## PatientGenerator 0.2.1
 
-- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientDesigner.md)
+- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
   now includes ‘Death’, a requirement of survival analysis.
 
 ## PatientGenerator 0.2.0

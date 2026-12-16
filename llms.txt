@@ -1,12 +1,10 @@
 # PatientGenerator
 
-`PatientGenerator` facilitates the creation of synthetic test datasets
-for the OMOP Common Data Model (CDM) using two complementary approaches:
-
-- **`patientChat`**: Generates structured patient JSON files using Large
-  Language Models (LLMs).
-- **`patientDesigner`**: Provides a D3-based Shiny interface for
-  reviewing and editing CDM test sets.
+`PatientGenerator` generates synthetic test datasets for the OMOP Common
+Data Model (CDM). Use `patientChat` to refine a dataset over several
+prompts or
+[`patientChatNaive()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientChatNaive.md)
+to generate one from a single prompt.
 
 ### Installation
 
@@ -19,14 +17,31 @@ install.packages("PatientGenerator")
 remotes::install_github("OHDSI/PatientGenerator")
 ```
 
-### Workflow Overview
+### Migrating to PatientDesigner
 
-1.  **Generate** an initial synthetic cohort using `patientChat`.
-2.  **Save** JSON test sets to the local filesystem.
-3.  **Refine** patients using
-    [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientDesigner.md).
-    - Utilize built-in concept search (powered by `hecateSearch`) during
-      table editing.
+The Shiny editor and vocabulary search moved to
+[PatientDesigner](https://github.com/mi-erasmusmc/PatientDesigner).
+Install it to use the editor or run scripts that call the old functions.
+
+``` r
+
+remotes::install_github("mi-erasmusmc/PatientDesigner")
+PatientDesigner::patientDesigner()
+```
+
+Starting with PatientGenerator 0.3.0, replace `PatientGenerator::` with
+`PatientDesigner::` for
+[`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+[`getTestSets()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+[`hecateClient()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+[`hecateSearch()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md),
+[`conceptSearchUI()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+and
+[`conceptSearchServer()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md).
+The original calls issue a deprecation warning and forward to
+PatientDesigner. For publishing, set
+`publishDir = file.path(getwd(), "PatientGeneratorApp")` to keep the
+previous directory when switching to the new launcher.
 
 ### Synthetic Patient Generation with `patientChat`
 
@@ -139,13 +154,12 @@ cdm$person |>
 
 ``` R
 #> cdm$person |> collect() |> head(5)
-#>    person_id gender_concept_id year_of_birth person_source_value
-#>        <int>             <int>         <int>              <char>
-#> 1:         1              8532          1962                P001
-#> 2:         2              8532          1970                P002
-#> 3:         3              8532          1958                P003
-#> 4:         4              8532          1981                P004
-#> 5:         5              8532          1967                P005
+#>   person_id gender_concept_id year_of_birth person_source_value
+#> 1         1              8532          1970                P001
+#> 2         2              8532          1982                P002
+#> 3         3              8532          1965                P003
+#> 4         4              8532          1976                P004
+#> 5         5              8532          1990                P005
 ```
 
 ### Iterative Refinement
@@ -160,13 +174,12 @@ patientGenerator$prompt("Remove all male patients")
 
 ``` R
 #> cdm$person |> collect() |> head(5)
-#>    person_id gender_concept_id year_of_birth person_source_value
-#>        <int>             <int>         <int>              <char>
-#> 1:         1              8532          1962                P001
-#> 2:         2              8532          1970                P002
-#> 3:         3              8532          1958                P003
-#> 4:         4              8532          1981                P004
-#> 5:         5              8532          1967                P005
+#>   person_id gender_concept_id year_of_birth person_source_value
+#> 1         1              8532          1970                P001
+#> 2         2              8532          1982                P002
+#> 3         3              8532          1965                P003
+#> 4         4              8532          1976                P004
+#> 5         5              8532          1990                P005
 ```
 
 ### Testing a provider from a local checkout
@@ -185,97 +198,21 @@ withr::with_envvar(
 )
 ```
 
-### Visual Review and Editing with `patientDesigner()`
-
-Launch the interactive editor to review and refine datasets:
-
-``` r
-
-PatientGenerator::patientDesigner()
-```
-
-The interface supports:
-
-- Loading existing JSON test sets.
-- Interactive CRUD operations (Create, Read, Update, Delete) on CDM
-  tables.
-- Visual timeline inspection and table previews.
-- Exporting updated test sets to JSON.
-
-### Concept Search with Hecate
-
-`patientDesigner` integrates a concept search module powered by
-[`hecateSearch()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/hecateSearch.md).
-This allows users to search for and insert valid OMOP concept IDs
-directly into the CDM tables.
-
-Configure Hecate globally via environment variables:
-
-``` r
-
-Sys.setenv(
-  HECATE_BASE_URL = "https://your-hecate-server/api",
-  HECATE_API_KEY = "your-api-key"
-)
-```
-
-Or via package options:
-
-``` r
-
-options(PatientGenerator.hecate = list(
-  base_url = "https://your-hecate-server/api",
-  timeout_ms = 15000,
-  api_key = "your-api-key"
-))
-```
-
-### Further Documentation
-
-- **Vignette**:
-  [`vignette("shiny-integration", package = "PatientGenerator")`](https://mi-erasmusmc.github.io/PatientGenerator/articles/shiny-integration.md)
-- **Reference**: Detailed API documentation and benchmarks are available
-  on the GitHub Pages site.
-
 # Package index
 
 ## All functions
 
+- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  [`getTestSets()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  [`hecateClient()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  [`hecateSearch()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  [`conceptSearchUI()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  [`conceptSearchServer()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/PatientGenerator-deprecated.md)
+  : Deprecated PatientGenerator functions
 - [`availableModels()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/availableModels.md)
   : List models available to a chat provider
-
-- [`conceptSearchUI()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/conceptSearchModule.md)
-  [`conceptSearchServer()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/conceptSearchModule.md)
-  : Concept search Shiny module
-
-- [`getTestSets()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/getTestSets.md)
-  : Useful to list available datasets in the testCases folder
-
-- [`hecateClient()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/hecateClient.md)
-  : Create a Hecate API client
-
-- [`hecateSearch()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/hecateSearch.md)
-  : Search Hecate concepts and return results as a data frame
-
-- [`` `%||%` ``](https://mi-erasmusmc.github.io/PatientGenerator/reference/nullOr.md)
-  : Null coalescing operator
-
 - [`patientChat`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientChat.md)
   : Generate and refine synthetic OMOP CDM test sets
-
 - [`patientChatNaive()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientChatNaive.md)
   : Generate a synthetic OMOP CDM test set from one prompt
 
-- [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientDesigner.md)
-  :
-
-  [`patientDesigner()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientDesigner.md)
-  is a visual interface based on D3 to construct test datasets for the
-  OMOP-CDM
-
-# Articles
-
-### All vignettes
-
-- [Interactive Patient Designer & Test
-  Integration](https://mi-erasmusmc.github.io/PatientGenerator/articles/shiny-integration.md):
