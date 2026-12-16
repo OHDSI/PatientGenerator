@@ -350,3 +350,131 @@ cdmTableServer <- function(
     }
   )
 }
+
+#' UI for the OMOP fact_relationship table.
+#'
+#' Unlike the other Designer tables, fact_relationship is not a patient-level
+#' event: it has no person_id, date, or single primary-key column.  It is
+#' therefore edited as rows identified by their position in the table.
+#' @noRd
+factRelationshipUI <- function(id) {
+  ns <- shiny::NS(id)
+  columns <- names(columnNames("fact_relationship"))
+
+  bslib::card(
+    full_screen = TRUE,
+    bslib::card_body(
+      shiny::fluidRow(
+        shiny::column(3, shiny::selectInput(ns("row_index"), "Relationship row", choices = character())),
+        shiny::column(2, shiny::actionButton(ns("add"), "Add")),
+        shiny::column(2, shiny::actionButton(ns("update"), "Update")),
+        shiny::column(2, shiny::actionButton(ns("delete"), "Delete"))
+      ),
+      shiny::br(),
+      shiny::fluidRow(lapply(columns, function(column_name) {
+        shiny::column(
+          2,
+          class = "cdm-input-col",
+          shiny::numericInput(
+            ns(column_name),
+            label = inputDisplayLabel(column_name, "fact_relationship"),
+            value = NULL,
+            step = 1
+          )
+        )
+      }))
+    )
+  )
+}
+
+#' Server logic for the OMOP fact_relationship table.
+#' @noRd
+factRelationshipServer <- function(id, cdm, data_version = NULL) {
+  shiny::moduleServer(id, function(input, output, session) {
+    columns <- names(columnNames("fact_relationship"))
+    field_update <- shiny::reactiveVal(0L)
+    row_keys <- shiny::reactiveVal(character())
+
+    refreshRows <- function() {
+      field_update(field_update() + 1L)
+      rows <- seq_len(nrow(cdm$fact_relationship$data()))
+      # Keep row numbers visible while invalidating selections from before the refresh.
+      keys <- sprintf("%d-%d", field_update(), rows)
+      row_keys(keys)
+      shiny::updateSelectInput(
+        session,
+        "row_index",
+        choices = stats::setNames(keys, rows),
+        selected = tail(keys, 1)
+      )
+      if (!length(rows)) {
+        for (column_name in columns) {
+          shiny::updateNumericInput(session, column_name, value = "")
+        }
+      }
+    }
+
+    selectedRow <- function() {
+      index <- match(input$row_index, row_keys())
+      shiny::req(checkmate::testInt(
+        index,
+        lower = 1,
+        upper = nrow(cdm$fact_relationship$data())
+      ))
+      index
+    }
+
+    if (!is.null(data_version)) {
+      shiny::observeEvent(data_version(), {
+        refreshRows()
+      }, ignoreInit = FALSE)
+    }
+
+    values <- function() {
+      values <- lapply(columns, function(column_name) input[[column_name]])
+      names(values) <- columns
+      if (!all(vapply(values, checkmate::testInt, logical(1), tol = 0))) {
+        shiny::showNotification(
+          "Each ID must be a whole number from -2147483647 to 2147483647.",
+          type = "error"
+        )
+        return(NULL)
+      }
+      lapply(values, as.integer)
+    }
+
+    observeEvent(input$add, {
+      row_values <- values()
+      shiny::req(!is.null(row_values))
+      do.call(cdm$fact_relationship$addRow, row_values)
+      refreshRows()
+    })
+
+    observeEvent(input$row_index, {
+      row_index <- selectedRow()
+      row <- cdm$fact_relationship$data()[row_index]
+      for (column_name in columns) {
+        shiny::updateNumericInput(session, column_name, value = row[[column_name]])
+      }
+    }, ignoreInit = TRUE)
+
+    observeEvent(input$update, {
+      row_index <- selectedRow()
+      row_values <- values()
+      shiny::req(!is.null(row_values))
+      do.call(cdm$fact_relationship$updateRow, c(list(row_index = row_index), row_values))
+      field_update(field_update() + 1L)
+    })
+
+    observeEvent(input$delete, {
+      cdm$fact_relationship$deleteRow(selectedRow())
+      refreshRows()
+    })
+
+    list(
+      add_click = shiny::reactive(input$add),
+      delete_click = shiny::reactive(input$delete),
+      field_update = shiny::reactive(field_update())
+    )
+  })
+}
