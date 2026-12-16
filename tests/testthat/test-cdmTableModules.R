@@ -282,3 +282,93 @@ test_that("factRelationshipServer adds a composite-key relationship row", {
   expect_equal(nrow(relationship), 1L)
   expect_equal(relationship$relationship_concept_id[[1]], 44818821L)
 })
+
+test_that("factRelationshipServer refreshes the same row number across test sets", {
+  cdm <- new_cdm()
+  version <- shiny::reactiveVal(0L)
+  mock <- shiny::MockShinySession$new()
+  fields <- new.env()
+  mock$sendInputMessage <- function(inputId, message) {
+    fields[[inputId]] <- message$value
+  }
+
+  shiny::testServer(fact_relationship_server,
+    args = list(id = "fact_relationship", cdm = cdm, data_version = version),
+    session = mock, {
+      session$setInputs(
+        domain_concept_id_1 = 19, fact_id_1 = 101,
+        domain_concept_id_2 = 19, fact_id_2 = 102,
+        relationship_concept_id = 44818821, add = 1
+      )
+      session$setInputs(row_index = fields$row_index)
+      expect_equal(as.integer(fields$fact_id_2), 102L)
+
+      cdm$fact_relationship$updateRow(1L, fact_id_2 = 103L)
+      version(1L)
+      session$flushReact()
+      expect_false(identical(input$row_index, fields$row_index))
+
+      # An Update from the previous test set must leave the new row intact.
+      session$setInputs(update = 1)
+      expect_identical(cdm$fact_relationship$data()$fact_id_2, 103L)
+      session$setInputs(row_index = fields$row_index)
+      expect_equal(as.integer(fields$fact_id_2), 103L)
+
+      cdm$reset()
+      version(2L)
+      session$flushReact()
+      for (column_name in names(cdm$fact_relationship$data())) {
+        expect_identical(fields[[column_name]], "")
+      }
+    }
+  )
+})
+
+test_that("factRelationshipServer ignores repeated clicks on a deleted row", {
+  cdm <- new_cdm()
+  shiny::testServer(fact_relationship_server,
+    args = list(id = "fact_relationship", cdm = cdm), {
+      session$setInputs(
+        domain_concept_id_1 = 19, fact_id_1 = 101,
+        domain_concept_id_2 = 19, fact_id_2 = 102,
+        relationship_concept_id = 44818821, add = 1
+      )
+      session$setInputs(fact_id_2 = 103, add = 2)
+      session$setInputs(row_index = row_keys()[1])
+      session$setInputs(delete = 1)
+      session$setInputs(delete = 2)
+      expect_identical(cdm$fact_relationship$data()$fact_id_2, 103L)
+
+      session$setInputs(row_index = row_keys()[1])
+      session$setInputs(delete = 3)
+      session$setInputs(delete = 4)
+      session$setInputs(update = 1)
+      expect_equal(nrow(cdm$fact_relationship$data()), 0L)
+      expect_false(session$isEnded())
+    }
+  )
+})
+
+test_that("factRelationshipServer validates IDs before adding or updating", {
+  cdm <- new_cdm()
+  shiny::testServer(fact_relationship_server,
+    args = list(id = "fact_relationship", cdm = cdm), {
+      session$setInputs(
+        domain_concept_id_1 = 19, fact_id_1 = 101,
+        domain_concept_id_2 = 19, fact_id_2 = 102.9,
+        relationship_concept_id = 44818821, add = 1
+      )
+      session$setInputs(fact_id_2 = 3e9, add = 2)
+      expect_equal(nrow(cdm$fact_relationship$data()), 0L)
+
+      session$setInputs(fact_id_2 = 102, add = 3)
+      session$setInputs(row_index = row_keys()[1])
+      session$setInputs(fact_id_2 = 103.5, update = 1)
+      session$setInputs(fact_id_2 = 3e9, update = 2)
+      expect_identical(cdm$fact_relationship$data()$fact_id_2, 102L)
+
+      session$setInputs(fact_id_2 = 103, update = 3)
+      expect_identical(cdm$fact_relationship$data()$fact_id_2, 103L)
+    }
+  )
+})

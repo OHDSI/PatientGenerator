@@ -393,16 +393,35 @@ factRelationshipServer <- function(id, cdm, data_version = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     columns <- names(columnNames("fact_relationship"))
     field_update <- shiny::reactiveVal(0L)
+    row_keys <- shiny::reactiveVal(character())
 
-    refreshRows <- function(selected = NULL) {
-      row_count <- nrow(cdm$fact_relationship$data())
-      choices <- if (row_count == 0) character() else as.character(seq_len(row_count))
+    refreshRows <- function() {
+      field_update(field_update() + 1L)
+      rows <- seq_len(nrow(cdm$fact_relationship$data()))
+      # Keep row numbers visible while invalidating selections from before the refresh.
+      keys <- sprintf("%d-%d", field_update(), rows)
+      row_keys(keys)
       shiny::updateSelectInput(
         session,
         "row_index",
-        choices = choices,
-        selected = selected %||% if (length(choices)) tail(choices, 1) else character()
+        choices = stats::setNames(keys, rows),
+        selected = tail(keys, 1)
       )
+      if (!length(rows)) {
+        for (column_name in columns) {
+          shiny::updateNumericInput(session, column_name, value = "")
+        }
+      }
+    }
+
+    selectedRow <- function() {
+      index <- match(input$row_index, row_keys())
+      shiny::req(checkmate::testInt(
+        index,
+        lower = 1,
+        upper = nrow(cdm$fact_relationship$data())
+      ))
+      index
     }
 
     if (!is.null(data_version)) {
@@ -414,7 +433,11 @@ factRelationshipServer <- function(id, cdm, data_version = NULL) {
     values <- function() {
       values <- lapply(columns, function(column_name) input[[column_name]])
       names(values) <- columns
-      if (any(vapply(values, function(value) is.null(value) || is.na(value), logical(1)))) {
+      if (!all(vapply(values, checkmate::testInt, logical(1), tol = 0))) {
+        shiny::showNotification(
+          "Each ID must be a whole number from -2147483647 to 2147483647.",
+          type = "error"
+        )
         return(NULL)
       }
       lapply(values, as.integer)
@@ -424,13 +447,11 @@ factRelationshipServer <- function(id, cdm, data_version = NULL) {
       row_values <- values()
       shiny::req(!is.null(row_values))
       do.call(cdm$fact_relationship$addRow, row_values)
-      refreshRows(as.character(nrow(cdm$fact_relationship$data())))
-      field_update(field_update() + 1L)
+      refreshRows()
     })
 
     observeEvent(input$row_index, {
-      row_index <- suppressWarnings(as.integer(input$row_index))
-      shiny::req(!is.na(row_index), row_index >= 1, row_index <= nrow(cdm$fact_relationship$data()))
+      row_index <- selectedRow()
       row <- cdm$fact_relationship$data()[row_index]
       for (column_name in columns) {
         shiny::updateNumericInput(session, column_name, value = row[[column_name]])
@@ -438,19 +459,16 @@ factRelationshipServer <- function(id, cdm, data_version = NULL) {
     }, ignoreInit = TRUE)
 
     observeEvent(input$update, {
-      row_index <- suppressWarnings(as.integer(input$row_index))
+      row_index <- selectedRow()
       row_values <- values()
-      shiny::req(!is.na(row_index), !is.null(row_values))
+      shiny::req(!is.null(row_values))
       do.call(cdm$fact_relationship$updateRow, c(list(row_index = row_index), row_values))
       field_update(field_update() + 1L)
     })
 
     observeEvent(input$delete, {
-      row_index <- suppressWarnings(as.integer(input$row_index))
-      shiny::req(!is.na(row_index))
-      cdm$fact_relationship$deleteRow(row_index)
+      cdm$fact_relationship$deleteRow(selectedRow())
       refreshRows()
-      field_update(field_update() + 1L)
     })
 
     list(
