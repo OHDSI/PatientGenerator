@@ -212,7 +212,6 @@ cdmConstructor <- R6::R6Class(
     },
     # Add data from json test set
     loadJsonTestSet = function(path) {
-      self$reset()
       # cdm_schema <- jsonvalidate::json_validator(
       #   system.file("jsonSchemas",
       #               "cdm54schema-complete.json",
@@ -254,6 +253,8 @@ cdmConstructor <- R6::R6Class(
 
         table_data
       }
+      # Prepare every table before replacing the current test set.
+      imported_tables <- list()
       currentTables <- names(jsonData)
       # Check for the expected columns in the CDM
       for (tableName in currentTables) {
@@ -274,9 +275,14 @@ cdmConstructor <- R6::R6Class(
               list(columnNames(tableName), table_data),
               fill = TRUE
               )
-            self[[tableName]]$load(table_data)
+            imported_tables[[tableName]] <- table_data
           }
         }
+      }
+
+      self$reset()
+      for (tableName in names(imported_tables)) {
+        self[[tableName]]$load(imported_tables[[tableName]])
       }
     },
     # Reset

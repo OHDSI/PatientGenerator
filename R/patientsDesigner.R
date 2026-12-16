@@ -484,7 +484,7 @@ patientDesigner <- function(path = NULL,
 
       if (inherits(result, "error")) {
         showNotification(
-          conditionMessage(result),
+          glue::glue("Could not load {filename}. {conditionMessage(result)}"),
           type = "error",
           duration = 8
         )
