@@ -42,19 +42,39 @@ remotes::install_github("OHDSI/PatientGenerator")
 
 ### Synthetic Patient Generation with `patientChat`
 
-Set an `OPENAI_API_KEY` environment variable (e.g., via `usethis::edit_r_environ()`) to enable LLM access. 
+Choose a provider and use `availableModels()` to find a model ID. For a hosted service, set the corresponding key in your user environment with `usethis::edit_r_environ()` and restart R.
 
-Available models can be listed using `PatientGenerator::availableModels()`.
+| Provider | Configuration | List models |
+| --- | --- | --- |
+| OpenAI (default) | `OPENAI_API_KEY` | `availableModels()` |
+| Claude | `ANTHROPIC_API_KEY` | `availableModels("anthropic")` |
+| Ollama | Start Ollama with a downloaded model. Set `OLLAMA_BASE_URL` if the server uses a different address from `http://localhost:11434`. | `availableModels("ollama")` |
+
+Run one of these examples with a model available to you.
 
 ```{r, eval = FALSE}
 library(PatientGenerator)
 
+# OpenAI
+patientGenerator <- patientChat$new()
+
+# Claude
 patientGenerator <- patientChat$new(
-  model = "gpt-5.6-luna",
-  echo = "none"
+  provider = "anthropic", model = "claude-sonnet-5-5"
+)
+
+# Local Ollama
+patientGenerator <- patientChat$new(
+  provider = "ollama", model = "medgemma:4b"
 )
 ```
-    
+
+Use `PET = TRUE` to include the Pregnancy Extension Table. For a single prompt, `patientChatNaive()` accepts the same `provider`, `model` and `maxTokens` arguments.
+
+OpenAI and Ollama use structured output. Claude receives the schema in the system prompt. The package validates each response against the schema locally. If a response is truncated, request fewer patients or increase `maxTokens` within the model's limit. The default for Claude is 16,384 output tokens.
+
+Start with a small example on local models. Give explicit patient IDs for follow-up prompts and check the resulting counts and dates before using the data. Schema validation cannot verify that a model followed every instruction.
+
 ### Generating Patients via Natural Language Prompts
 
 Provide detailed prompts, including specific concept sets, for optimal results.
@@ -148,6 +168,18 @@ cdm_obj$person$data() |>
   select(person_id, gender_concept_id, year_of_birth, person_source_value) |> 
   head(5) |> 
   print()
+```
+
+### Testing a provider from a local checkout
+
+To test generation, saving and reloading with one provider, run the following from the package root. Replace the example values with your chosen provider and model. This sends one request to generate synthetic patients and may incur API charges.
+
+```{r, eval = FALSE}
+withr::with_envvar(
+  c(PATIENTGENERATOR_TEST_PROVIDER = "ollama",
+    PATIENTGENERATOR_TEST_MODEL = "medgemma:4b"),
+  testthat::test_local(filter = "^provider-live$")
+)
 ```
 
 ### Visual Review and Editing with `patientDesigner()`

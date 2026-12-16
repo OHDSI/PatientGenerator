@@ -1,25 +1,15 @@
-#' `patientChat()` generates synthetic patients in the OMOP-CDM using an LLM API.
+#' Generate and refine synthetic OMOP CDM test sets
 #'
-#' @description
-#' Requires an OPEN_AI_KEY in ~/.Renviron.
-#' After that just sent a prompt and save() the results.
-#' The JSON file can be used as an OMOP-CDM patient test set.
-#' @details
-#' Accepts a prompt as input. Produces a test set using a
-#' structured JSON schema. Utilizes tools such as CodelistGenerator or Hecate
-#' to look up concept IDs. Accepts subsequent prompts to modify existing test
-#' sets that the LLM uses as context.
+#' Use `$prompt()` to create patients or change the current test set. Each
+#' response must pass JSON schema validation before `$save()` can write it.
+#' Check that the generated patients match the scenario you requested.
 #'
-#' This class allows testing patient sets created by the LLM, prompt engineering,
-#' integration of search tools and functionality, and creating a set of patients
-#' to test analytical packages.
-#' @returns 
-#' A JSON response that includes: the natural language answer from the LLM and
-#' a JSON with test set patients in accordance to the provided schema.
-#' @importFrom ellmer chat_openai
-#' @importFrom ellmer type_from_schema
+#' @details Use [availableModels()] to check provider configuration and choose
+#'   a model. OpenAI and Ollama use structured output. For Claude, the schema
+#'   is included in the system prompt. All providers use local validation.
+#' @returns A `patientChat` object that keeps the conversation and the latest
+#'   validated response. A failed generation clears the response.
 #' @importFrom jsonlite fromJSON
-#' @importFrom httr2 request req_headers req_perform resp_body_json
 #' @importFrom checkmate assertCharacter assertFileExists assertDirectoryExists
 #' @importFrom tools file_path_sans_ext
 #' @importFrom R6 R6Class
@@ -41,33 +31,35 @@ patientChat <- R6::R6Class(
     #' @field json_schema_path JSON schema to output structured results
     json_schema_path = NULL,
 
-    #' @field response Ouput from the LLM
+    #' @field response Latest validated test set, or `NULL`.
     response = NULL,
 
-    #' @field codelist A codelist with details to search for concepts ids
+    #' @field codelist Optional data frame for looking up concept IDs.
     codelist = NULL,
 
     #' @description
-    #' Create a new chat to create JSON test sets for OMOP-CDM.
-    #' @param system_prompt Initial system prompt to impose behaviour to the LLM
-    #' @param model Such as "gpt-5.3". For a complete list, call patientChat$availableModels()
-    #' @param PET If TRUE, the JSON schema will include the Pregnancy Extention Table (PET)
-    #' @param jsonSchemaPath The JSON schema to structure output from LLM
-    #' @param echo How the output will be displayed in the console
-    #' @param codelist_data A codelist with details to search for concepts ids
-    #'
-    #' @return A new `Person` object.
+    #' Start a conversation with a model.
+    #' @param system_prompt Optional instructions for the model.
+    #' @param model Model ID from [availableModels()]. For Anthropic and
+    #'   Ollama, supply a model from the selected provider.
+    #' @param PET Include the Pregnancy Extension Table in the default schema.
+    #' @param jsonSchemaPath Optional path to a JSON schema that overrides `PET`.
+    #' @param echo Console output mode passed to ellmer.
+    #' @param codelist_data Optional data frame for looking up concept IDs.
+    #' @param provider One of `"openai"`, `"anthropic"` or `"ollama"`.
+    #' @param maxTokens Positive integer limiting output per response. By
+    #'   default Claude uses 16,384 tokens and other providers use their defaults.
+    #' @return A new `patientChat` object.
     initialize = function(
       system_prompt = NULL,
       model = "gpt-5.4",
       PET = FALSE,
       jsonSchemaPath = NULL,
       echo = c("none", "output", "all"),
-      codelist_data = NULL
+      codelist_data = NULL,
+      provider = "openai",
+      maxTokens = NULL
     ) {
-
-      # Check API and available models -----------------------
-      private$.api_check(model)
 
       # check JSON schema file -------------------------------
       private$.json_schema_check(
@@ -75,21 +67,20 @@ patientChat <- R6::R6Class(
         PET
       )
 
-      # System propmpt ---------------------------------------
+      # System prompt ---------------------------------------
       if (is.null(system_prompt)) {
         system_prompt <- "You are an expert generator of synthetic patient data.
-                          Your output must strictly adhere to the provided JSON schema. 
-                          All generated data, structure, tables, features and data types 
-                          must exclusively conform to the OMOP-CDM v5.4 standard"
+                          Your output must strictly adhere to the provided JSON schema.
+                          All generated data, structure, tables, features and data types
+                          must exclusively conform to the OMOP-CDM v5.4 standard.
+                          Use unique person IDs and empty arrays for unused tables."
       }
 
-      # Create chat ------------------------------------------
-      self$chat <- ellmer::chat_openai(
-        system_prompt = system_prompt,
-        model = model,
-        echo = echo
-        )
-      cli::cli_alert_success("Chat created")
+      private$.provider <- provider
+      self$chat <- new_provider_chat(
+        provider, model, self$json_schema_path, maxTokens, system_prompt, echo
+      )
+      cli::cli_alert_success("{provider} chat created with {model}")
 
       # Codelist ---------------------------------------------
       if (!is.null(codelist_data)) {
@@ -100,7 +91,7 @@ patientChat <- R6::R6Class(
           "domain_id",
           "vocabulary_id",
           "standard_concept"
-          ) %in% codelist_data |> 
+          ) %in% codelist_data |>
           names()
           )
           ) {
@@ -115,12 +106,12 @@ patientChat <- R6::R6Class(
             )
         }
       }
-
     },
 
     #' @description
-    #' Prompt to request data from LLM API
-    #' @param prompt A query in character.
+    #' Generate or revise the test set.
+    #' @param prompt A description of the synthetic patients or requested changes.
+    #' @return The validated test set as a list, invisibly.
     prompt = function(prompt) {
       checkmate::assertCharacter(prompt)
       cli::cli_progress_step(
@@ -128,26 +119,20 @@ patientChat <- R6::R6Class(
         msg_done = "Test set created successfully",
         msg_failed = "Error or connection lost"
         )
-      api_respose <- self$chat$chat_structured(
-        prompt,
-        type = ellmer::type_from_schema(
-          path = self$json_schema_path
-        )
+      self$response <- NULL
+      self$response <- generate_patients(
+        self$chat, prompt, private$.provider, self$json_schema_path
       )
-      self$response <- api_respose
     },
 
     #' @description
-    #' Output in JSON format
+    #' Encode the current test set as JSON.
+    #' @return A JSON string.
     json_response = function() {
-      jsonlite::toJSON(
-        self$response,
-        dataframe = "rows",
-        pretty = TRUE,
-        null = "null",
-        na = "null",
-        auto_unbox = TRUE
-        )
+      if (is.null(self$response)) {
+        stop("Generate a valid test set with $prompt() first.", call. = FALSE)
+      }
+      patient_json(self$response)
     },
 
     #' @description
@@ -160,7 +145,10 @@ patientChat <- R6::R6Class(
     #' Retrieves and filters data from codelist_data
     #' @param concept_label Filters the concept_name in the codelist with details
     #' @param domain Filters the domain in the codelist with details.
-    retrieveCodelist = function(concept_label = "Stage 1", domain = "Measurement") {
+    retrieveCodelist = function(
+      concept_label = "Stage 1",
+      domain = "Measurement"
+    ) {
       checkmate::assertCharacter(concept_label)
       checkmate::assertCharacter(domain)
       domain_names <- self$codelist |>
@@ -193,8 +181,12 @@ patientChat <- R6::R6Class(
     #' If NULL, the package first tries `testthat::test_path("testCases")`,
     #' then checks `options(PatientGenerator.testSetDir = "...")`, and finally
     #' falls back to the package user data directory.
-    save = function(name = "patient-chat-test",
-                    path = NULL) {
+    save = function(
+      name = "patient-chat-test",
+      path = NULL
+    ) {
+      # Evaluate before opening the destination so a failed prompt cannot erase it.
+      json <- self$json_response()
       if (is.null(path)) {
         path <- testSetDir(create = TRUE)
       } else {
@@ -209,49 +201,19 @@ patientChat <- R6::R6Class(
           ".json"
           )
         )
-      write(
-        self$json_response(),
-        file = test_file_path
-        )
+      write(json, file = test_file_path)
       cli::cli_alert_success("Test set saved to {.path {test_file_path} }")
     },
 
-    #' @description
-    #' Retrieves available models from the LLM API.
+    #' @description List the models available from this chat's provider.
+    #' @return A character vector of model IDs.
     availableModels = function() {
-      private$.check_api_key()
-      # Retrieve and check available models
-      response <- httr2::request("https://api.openai.com/v1/models") |>
-        httr2::req_headers(
-          Authorization = paste(
-            "Bearer",
-            Sys.getenv("OPENAI_API_KEY")
-            )
-        ) |>
-        httr2::req_perform()
-      models <- httr2::resp_body_json(response)
-      lapply(models$data, function(data) data$id) |>
-        unlist()
+      availableModels(private$.provider)
     }
   ),
 
   private = list(
-
-    .api_check = function(model) {
-      checkmate::assertCharacter(model)
-      api_models <- self$availableModels()
-      if (!model %in% api_models) {
-        stop(
-          glue::glue("{model} not available.\n"),
-          "\n These are some models that are available to you:\n",
-          paste0("  - ", sample(api_models, 10), collapse = "\n"),
-          "\n For a complete list, call availableModels()\n",
-          call. = FALSE
-        )
-      } else {
-        message(glue::glue("{model} is a valid model"))
-      }
-    },
+    .provider = NULL,
 
     .json_schema_check = function(jsonSchemaPath, PET) {
       checkmate::assertLogical(PET)
@@ -283,18 +245,6 @@ patientChat <- R6::R6Class(
         }, error = function(e) {
           stop("The file at 'jsonSchemaPath' cannot be parsed as JSON")
         })
-      }
-    },
-
-    .check_api_key = function(apiKeyName = "OPENAI_API_KEY") {
-      key <- Sys.getenv("OPENAI_API_KEY", unset = "")
-      if (!nzchar(key)) {
-        stop(
-          "API key not found.\n",
-          "Set it with Sys.setenv(OPENAI_API_KEY = 'your_key') ",
-          "and/or add it to your ~/.Renviron.",
-          call. = FALSE
-        )
       }
     },
 

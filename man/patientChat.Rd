@@ -2,25 +2,24 @@
 % Please edit documentation in R/patientChat.R
 \name{patientChat}
 \alias{patientChat}
-\title{\code{patientChat()} generates synthetic patients in the OMOP-CDM using an LLM API.}
+\title{Generate and refine synthetic OMOP CDM test sets}
 \value{
-A JSON response that includes: the natural language answer from the LLM and
-a JSON with test set patients in accordance to the provided schema.
+A \code{patientChat} object that keeps the conversation and the latest
+validated response. A failed generation clears the response.
 }
 \description{
-Requires an OPEN_AI_KEY in ~/.Renviron.
-After that just sent a prompt and save() the results.
-The JSON file can be used as an OMOP-CDM patient test set.
+Generate and refine synthetic OMOP CDM test sets
+
+Generate and refine synthetic OMOP CDM test sets
 }
 \details{
-Accepts a prompt as input. Produces a test set using a
-structured JSON schema. Utilizes tools such as CodelistGenerator or Hecate
-to look up concept IDs. Accepts subsequent prompts to modify existing test
-sets that the LLM uses as context.
+Use \verb{$prompt()} to create patients or change the current test set. Each
+response must pass JSON schema validation before \verb{$save()} can write it.
+Check that the generated patients match the scenario you requested.
 
-This class allows testing patient sets created by the LLM, prompt engineering,
-integration of search tools and functionality, and creating a set of patients
-to test analytical packages.
+Use \code{\link[=availableModels]{availableModels()}} to check provider configuration and choose
+a model. OpenAI and Ollama use structured output. For Claude, the schema
+is included in the system prompt. All providers use local validation.
 }
 \examples{
 \dontrun{
@@ -30,180 +29,188 @@ generator$save("my_test")
 }
 }
 \section{Public fields}{
-  \if{html}{\out{<div class="r6-fields">}}
-  \describe{
-    \item{\code{chat}}{An ellmer chat instance}
+\if{html}{\out{<div class="r6-fields">}}
+\describe{
+\item{\code{chat}}{An ellmer chat instance}
 
-    \item{\code{json_schema_path}}{JSON schema to output structured results}
+\item{\code{json_schema_path}}{JSON schema to output structured results}
 
-    \item{\code{response}}{Ouput from the LLM}
+\item{\code{response}}{Latest validated test set, or \code{NULL}.}
 
-    \item{\code{codelist}}{A codelist with details to search for concepts ids}
-  }
-  \if{html}{\out{</div>}}
+\item{\code{codelist}}{Optional data frame for looking up concept IDs.}
+}
+\if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
-  \itemize{
-    \item \href{#method-patientChat-initialize}{\code{patientChat$new()}}
-    \item \href{#method-patientChat-prompt}{\code{patientChat$prompt()}}
-    \item \href{#method-patientChat-json_response}{\code{patientChat$json_response()}}
-    \item \href{#method-patientChat-output}{\code{patientChat$output()}}
-    \item \href{#method-patientChat-retrieveCodelist}{\code{patientChat$retrieveCodelist()}}
-    \item \href{#method-patientChat-save}{\code{patientChat$save()}}
-    \item \href{#method-patientChat-availableModels}{\code{patientChat$availableModels()}}
-    \item \href{#method-patientChat-clone}{\code{patientChat$clone()}}
-  }
+\itemize{
+\item \href{#method-patientChat-new}{\code{patientChat$new()}}
+\item \href{#method-patientChat-prompt}{\code{patientChat$prompt()}}
+\item \href{#method-patientChat-json_response}{\code{patientChat$json_response()}}
+\item \href{#method-patientChat-output}{\code{patientChat$output()}}
+\item \href{#method-patientChat-retrieveCodelist}{\code{patientChat$retrieveCodelist()}}
+\item \href{#method-patientChat-save}{\code{patientChat$save()}}
+\item \href{#method-patientChat-availableModels}{\code{patientChat$availableModels()}}
+\item \href{#method-patientChat-clone}{\code{patientChat$clone()}}
+}
 }
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-patientChat-initialize"></a>}}
-\if{latex}{\out{\hypertarget{method-patientChat-initialize}{}}}
-\subsection{\code{patientChat$new()}}{
-  Create a new chat to create JSON test sets for OMOP-CDM.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$new(
+\if{html}{\out{<a id="method-patientChat-new"></a>}}
+\if{latex}{\out{\hypertarget{method-patientChat-new}{}}}
+\subsection{Method \code{new()}}{
+Start a conversation with a model.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$new(
   system_prompt = NULL,
   model = "gpt-5.4",
   PET = FALSE,
   jsonSchemaPath = NULL,
   echo = c("none", "output", "all"),
-  codelist_data = NULL
-)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{system_prompt}}{Initial system prompt to impose behaviour to the LLM}
-      \item{\code{model}}{Such as "gpt-5.3". For a complete list, call patientChat$availableModels()}
-      \item{\code{PET}}{If TRUE, the JSON schema will include the Pregnancy Extention Table (PET)}
-      \item{\code{jsonSchemaPath}}{The JSON schema to structure output from LLM}
-      \item{\code{echo}}{How the output will be displayed in the console}
-      \item{\code{codelist_data}}{A codelist with details to search for concepts ids}
-    }
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    A new \code{Person} object.
-  }
+  codelist_data = NULL,
+  provider = "openai",
+  maxTokens = NULL
+)}\if{html}{\out{</div>}}
 }
 
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{system_prompt}}{Optional instructions for the model.}
+
+\item{\code{model}}{Model ID from \code{\link[=availableModels]{availableModels()}}. For Anthropic and
+Ollama, supply a model from the selected provider.}
+
+\item{\code{PET}}{Include the Pregnancy Extension Table in the default schema.}
+
+\item{\code{jsonSchemaPath}}{Optional path to a JSON schema that overrides \code{PET}.}
+
+\item{\code{echo}}{Console output mode passed to ellmer.}
+
+\item{\code{codelist_data}}{Optional data frame for looking up concept IDs.}
+
+\item{\code{provider}}{One of \code{"openai"}, \code{"anthropic"} or \code{"ollama"}.}
+
+\item{\code{maxTokens}}{Positive integer limiting output per response. By
+default Claude uses 16,384 tokens and other providers use their defaults.}
+}
+\if{html}{\out{</div>}}
+}
+\subsection{Returns}{
+A new \code{patientChat} object.
+}
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-prompt"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-prompt}{}}}
-\subsection{\code{patientChat$prompt()}}{
-  Prompt to request data from LLM API
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$prompt(prompt)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{prompt}}{A query in character.}
-    }
-    \if{html}{\out{</div>}}
-  }
+\subsection{Method \code{prompt()}}{
+Generate or revise the test set.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$prompt(prompt)}\if{html}{\out{</div>}}
 }
 
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{prompt}}{A description of the synthetic patients or requested changes.}
+}
+\if{html}{\out{</div>}}
+}
+\subsection{Returns}{
+The validated test set as a list, invisibly.
+}
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-json_response"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-json_response}{}}}
-\subsection{\code{patientChat$json_response()}}{
-  Output in JSON format
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$json_response()}
-    \if{html}{\out{</div>}}
-  }
+\subsection{Method \code{json_response()}}{
+Encode the current test set as JSON.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$json_response()}\if{html}{\out{</div>}}
 }
 
+\subsection{Returns}{
+A JSON string.
+}
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-output"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-output}{}}}
-\subsection{\code{patientChat$output()}}{
-  Returns the chat object
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$output()}
-    \if{html}{\out{</div>}}
-  }
+\subsection{Method \code{output()}}{
+Returns the chat object
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$output()}\if{html}{\out{</div>}}
 }
 
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-retrieveCodelist"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-retrieveCodelist}{}}}
-\subsection{\code{patientChat$retrieveCodelist()}}{
-  Retrieves and filters data from codelist_data
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$retrieveCodelist(concept_label = "Stage 1", domain = "Measurement")}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{concept_label}}{Filters the concept_name in the codelist with details}
-      \item{\code{domain}}{Filters the domain in the codelist with details.}
-    }
-    \if{html}{\out{</div>}}
-  }
+\subsection{Method \code{retrieveCodelist()}}{
+Retrieves and filters data from codelist_data
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$retrieveCodelist(concept_label = "Stage 1", domain = "Measurement")}\if{html}{\out{</div>}}
 }
 
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{concept_label}}{Filters the concept_name in the codelist with details}
+
+\item{\code{domain}}{Filters the domain in the codelist with details.}
+}
+\if{html}{\out{</div>}}
+}
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-save"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-save}{}}}
-\subsection{\code{patientChat$save()}}{
-  Saves the JSON test set to disk.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$save(name = "patient-chat-test", path = NULL)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{name}}{Name of the file}
-      \item{\code{path}}{To save the file.
+\subsection{Method \code{save()}}{
+Saves the JSON test set to disk.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$save(name = "patient-chat-test", path = NULL)}\if{html}{\out{</div>}}
+}
+
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{name}}{Name of the file}
+
+\item{\code{path}}{To save the file.
 If NULL, the package first tries \code{testthat::test_path("testCases")},
 then checks \code{options(PatientGenerator.testSetDir = "...")}, and finally
 falls back to the package user data directory.}
-    }
-    \if{html}{\out{</div>}}
-  }
 }
-
+\if{html}{\out{</div>}}
+}
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-availableModels"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-availableModels}{}}}
-\subsection{\code{patientChat$availableModels()}}{
-  Retrieves available models from the LLM API.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$availableModels()}
-    \if{html}{\out{</div>}}
-  }
+\subsection{Method \code{availableModels()}}{
+List the models available from this chat's provider.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$availableModels()}\if{html}{\out{</div>}}
 }
 
+\subsection{Returns}{
+A character vector of model IDs.
+}
+}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-patientChat-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-patientChat-clone}{}}}
-\subsection{\code{patientChat$clone()}}{
-  The objects of this class are cloneable with this method.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{patientChat$clone(deep = FALSE)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{deep}}{Whether to make a deep clone.}
-    }
-    \if{html}{\out{</div>}}
-  }
+\subsection{Method \code{clone()}}{
+The objects of this class are cloneable with this method.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{patientChat$clone(deep = FALSE)}\if{html}{\out{</div>}}
 }
 
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{deep}}{Whether to make a deep clone.}
+}
+\if{html}{\out{</div>}}
+}
+}
 }

@@ -2,34 +2,34 @@
 % Please edit documentation in R/patientChat_naive.R
 \name{patientChatNaive}
 \alias{patientChatNaive}
-\title{\code{patientChatNaive()} is a grapper for the ellmer package to send prompts and send the output test set to an LLM. Requires a valid API key.}
+\title{Generate a synthetic OMOP CDM test set from one prompt}
 \usage{
 patientChatNaive(
   prompt = "### Give me a sample of five patients",
   model = "gpt-5.2",
-  jsonSchemaPath = NULL
+  jsonSchemaPath = NULL,
+  provider = "openai",
+  maxTokens = NULL
 )
 }
 \arguments{
-\item{prompt}{A prompt to the LLM, in character or JSON response.}
+\item{prompt}{A description of the synthetic patients to generate.}
 
-\item{model}{The model used by the LLM. Currently only OpenAI models are accepted.}
+\item{model}{Model ID from \code{\link[=availableModels]{availableModels()}}. For Anthropic and Ollama,
+supply a model from the selected provider.}
 
-\item{jsonSchemaPath}{Path to a JSON schema used to structure the response.}
+\item{jsonSchemaPath}{Path to a JSON schema. Defaults to the complete
+OMOP CDM 5.4 schema without the Pregnancy Extension Table.}
+
+\item{provider}{One of \code{"openai"}, \code{"anthropic"} or \code{"ollama"}.}
+
+\item{maxTokens}{Positive integer limiting output per response. By
+default Claude uses 16,384 tokens and other providers use their defaults.}
 }
 \value{
-A JSON response that includes: the natural language answer from the LLM and a JSON with test set patients in accordance to the provided schema.
+The validated test set as a list.
 }
 \description{
-Priorities:
-- Accepts a prompt as an input.
-- Produces a test set in accordance to the provided JSON schema.
-- Utilizes tools such as CodelistGenerator or Hecate to look up for functions.
-- Accepts a subsequent prompt with a test set that the LLM has to use as a context
-
-One function for this tasks allow us to:
-- Test the test sets created by the LLM.
-- Test prompt engineering.
-- Test integration of tools functionality.
-- Allow us to create fast a small set of patients to test analytical packages.
+Use \link{patientChat} for follow-up prompts and saving a test set to disk.
+See \code{\link[=availableModels]{availableModels()}} for provider configuration.
 }

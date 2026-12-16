@@ -16,11 +16,8 @@ test_that("Diabetes simple", {
 test_that("Diabetes workflow prompt", {
   skip_if_no_openai()
   
-  # Get a glimpse of all available models 
-  models <- PatientGenerator::availableModels()
-  
-  # Create a chat instance 
-  patientGenerator <- patientChat$new(model = "gpt-5.5")
+  tmp <- withr::local_tempdir()
+  patientGenerator <- patientChat$new(model = pick_openai_model())
 
   # Prompt a detailed description of test patients
   patientGenerator$prompt(
@@ -53,11 +50,11 @@ test_that("Diabetes workflow prompt", {
     )
   
   # Save patients 
-  patientGenerator$save("test_diabetes_patients")
+  patientGenerator$save("test_diabetes_patients", path = tmp)
   
   # JSON ready to load into TestGenerator and create a CDM reference
   cdm <- TestGenerator::patientsCDM(
-    testName = "test_diabetes_patients",
+    testName = "test_diabetes_patients", pathJson = tmp,
     cdmVersion = "5.4"
   )
   
@@ -124,9 +121,9 @@ test_that("Diabetes workflow prompt", {
  patientGenerator$prompt(
    "Within the current records in the drug exposure tables, each drug exposure should be 30 days long"
  )
- patientGenerator$save("test_diabetes_patients_30")
+ patientGenerator$save("test_diabetes_patients_30", path = tmp)
  cdm <- TestGenerator::patientsCDM(
-   testName = "test_diabetes_patients_30",
+   testName = "test_diabetes_patients_30", pathJson = tmp,
    cdmVersion = "5.4"
  )
  cdm$drug_exposure %>% 
@@ -145,7 +142,8 @@ test_that("Diabetes workflow prompt", {
 
 test_that("Ovarian cancer stages", {
   skip_if_no_openai()
-  patientGenerator <- PatientGenerator::patientChat$new()
+  tmp <- withr::local_tempdir()
+  patientGenerator <- PatientGenerator::patientChat$new(model = pick_openai_model())
   patientGenerator$prompt({
     "Five females (all over 18 years old) have an observation period from 2000 to 2024.
 
@@ -171,10 +169,10 @@ test_that("Ovarian cancer stages", {
       - **Female 5**:
       - No cancer stage measurement record"
   })
-  patientGenerator$save("patient_chat_ovarian_stages")
+  patientGenerator$save("patient_chat_ovarian_stages", path = tmp)
   expect_no_error({
     cdm <- TestGenerator::patientsCDM(
-      testName = "patient_chat_ovarian_stages",
+      testName = "patient_chat_ovarian_stages", pathJson = tmp,
       cdmVersion = "5.4"
     )
   })
@@ -182,9 +180,9 @@ test_that("Ovarian cancer stages", {
 
 test_that("pregnancy prompt", {
   skip_if_no_openai()
-  model <- pick_openai_model()
+  tmp <- withr::local_tempdir()
   patientGenerator <- patientChat$new(
-    model = "gpt-5.6-luna",
+    model = pick_openai_model(),
     PET = TRUE
   )
   patientGenerator$prompt(
@@ -210,10 +208,10 @@ test_that("pregnancy prompt", {
     - Fill out end dates in every table where you can"
   )
   patientGenerator$save(
-    name = "pregnancy_test"
+    name = "pregnancy_test", path = tmp
   )
   cdm <- TestGenerator::patientsCDM(
-    testName = "pregnancy_test",
+    testName = "pregnancy_test", pathJson = tmp,
     cdmVersion = "5.4"
   )
   cdm$pregnancy |> 
