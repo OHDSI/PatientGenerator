@@ -2,6 +2,8 @@
 
 ## PatientGenerator 0.2.5
 
+CRAN release: 2026-09-24
+
 - [`patientChat()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientChat.md)
   now includes a logical ‘PET’ parameter to add the Pregnancy Extension
   Table (PET) to the JSON schema.
