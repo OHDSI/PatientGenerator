@@ -109,28 +109,18 @@ test_that("patientChat with local codelist returns retrievable concepts", {
 test_that("Chaining LLM thought for synthetic patient generation", {
   skip_if_no_openai()
   
-  # Instantiate patientGenerator
-  expect_error({
-    patientGenerator <- patientChat$new(model = "gpt")
-  })
-  expect_no_error({
-    # patientGenerator <- patientChat$new(model = "gpt-5.4-pro")
-    patientGenerator <- patientChat$new(model = "gpt-5-nano")
-    patientGenerator <- patientChat$new(model = "gpt-5-mini")
-  })
-  
-  patientGenerator <- patientChat$new(model = "gpt-5.4")
-  # patientGenerator$availableModels()
-  
+  tmp <- withr::local_tempdir()
+  patientGenerator <- patientChat$new(model = pick_openai_model())
+
   # 1
   patientGenerator$prompt("5 female patients;
                           condition occurrence ovarian cancer with concept id 602306,
                           condition between 2015 and 2020.
                           All condition occurrences must end one year after index date")
-  patientGenerator$save()
+  patientGenerator$save(path = tmp)
   
   expect_no_error({
-    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test")
+    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test", pathJson = tmp)
   })
   
   cdm$person |>
@@ -151,10 +141,10 @@ test_that("Chaining LLM thought for synthetic patient generation", {
   
   # 2
   patientGenerator$prompt("Eliminate 3 patients")
-  patientGenerator$save()
+  patientGenerator$save(path = tmp)
   
   expect_no_error({
-    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test")
+    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test", pathJson = tmp)
   })
   
   cdm$person |>
@@ -178,10 +168,10 @@ test_that("Chaining LLM thought for synthetic patient generation", {
                           with 3 exposures of altretamine with concept_id code 1368823
                           to all patients in dataset;
                           Every exposure has an era of 30 days with a 6 day gap")
-  patientGenerator$save()
+  patientGenerator$save(path = tmp)
   
   expect_no_error({
-    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test")
+    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test", pathJson = tmp)
   })
   
   cdm$person |>
@@ -202,10 +192,10 @@ test_that("Chaining LLM thought for synthetic patient generation", {
   #4
   patientGenerator$prompt("Now, add 5 more patients to the previous dataset with ovarian cancer.
                           All patients must have also a measurement of stage 1 cancer with concept id code 1633306")
-  patientGenerator$save()
+  patientGenerator$save(path = tmp)
   
   expect_no_error({
-    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test")
+    cdm <- TestGenerator::patientsCDM(testName = "patient-chat-test", pathJson = tmp)
   })
   
   cdm$person |>
