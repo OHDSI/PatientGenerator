@@ -1,14 +1,10 @@
-# `patientChatNaive()` is a grapper for the ellmer package to send prompts and send the output test set to an LLM. Requires a valid API key.
+# Generate a synthetic OMOP CDM test set from one prompt
 
-Priorities: - Accepts a prompt as an input. - Produces a test set in
-accordance to the provided JSON schema. - Utilizes tools such as
-CodelistGenerator or Hecate to look up for functions. - Accepts a
-subsequent prompt with a test set that the LLM has to use as a context
-
-One function for this tasks allow us to: - Test the test sets created by
-the LLM. - Test prompt engineering. - Test integration of tools
-functionality. - Allow us to create fast a small set of patients to test
-analytical packages.
+Use
+[patientChat](https://mi-erasmusmc.github.io/PatientGenerator/reference/patientChat.md)
+for follow-up prompts and saving a test set to disk. See
+[`availableModels()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/availableModels.md)
+for provider configuration.
 
 ## Usage
 
@@ -16,7 +12,9 @@ analytical packages.
 patientChatNaive(
   prompt = "### Give me a sample of five patients",
   model = "gpt-5.2",
-  jsonSchemaPath = NULL
+  jsonSchemaPath = NULL,
+  provider = "openai",
+  maxTokens = NULL
 )
 ```
 
@@ -24,17 +22,28 @@ patientChatNaive(
 
 - prompt:
 
-  A prompt to the LLM, in character or JSON response.
+  A description of the synthetic patients to generate.
 
 - model:
 
-  The model used by the LLM. Currently only OpenAI models are accepted.
+  Model ID from
+  [`availableModels()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/availableModels.md).
+  For Anthropic and Ollama, supply a model from the selected provider.
 
 - jsonSchemaPath:
 
-  Path to a JSON schema used to structure the response.
+  Path to a JSON schema. Defaults to the complete OMOP CDM 5.4 schema
+  without the Pregnancy Extension Table.
+
+- provider:
+
+  One of `"openai"`, `"anthropic"` or `"ollama"`.
+
+- maxTokens:
+
+  Positive integer limiting output per response. By default Claude uses
+  16,384 tokens and other providers use their defaults.
 
 ## Value
 
-A JSON response that includes: the natural language answer from the LLM
-and a JSON with test set patients in accordance to the provided schema.
+The validated test set as a list.

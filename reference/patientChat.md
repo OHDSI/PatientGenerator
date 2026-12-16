@@ -1,24 +1,25 @@
-# `patientChat()` generates synthetic patients in the OMOP-CDM using an LLM API.
+# Generate and refine synthetic OMOP CDM test sets
 
-Requires an OPEN_AI_KEY in ~/.Renviron. After that just sent a prompt
-and save() the results. The JSON file can be used as an OMOP-CDM patient
-test set.
+Generate and refine synthetic OMOP CDM test sets
+
+Generate and refine synthetic OMOP CDM test sets
 
 ## Value
 
-A JSON response that includes: the natural language answer from the LLM
-and a JSON with test set patients in accordance to the provided schema.
+A `patientChat` object that keeps the conversation and the latest
+validated response. A failed generation clears the response.
 
 ## Details
 
-Accepts a prompt as input. Produces a test set using a structured JSON
-schema. Utilizes tools such as CodelistGenerator or Hecate to look up
-concept IDs. Accepts subsequent prompts to modify existing test sets
-that the LLM uses as context.
+Use `$prompt()` to create patients or change the current test set. Each
+response must pass JSON schema validation before `$save()` can write it.
+Check that the generated patients match the scenario you requested.
 
-This class allows testing patient sets created by the LLM, prompt
-engineering, integration of search tools and functionality, and creating
-a set of patients to test analytical packages.
+Use
+[`availableModels()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/availableModels.md)
+to check provider configuration and choose a model. OpenAI and Ollama
+use structured output. For Claude, the schema is included in the system
+prompt. All providers use local validation.
 
 ## Public fields
 
@@ -32,11 +33,11 @@ a set of patients to test analytical packages.
 
 - `response`:
 
-  Ouput from the LLM
+  Latest validated test set, or `NULL`.
 
 - `codelist`:
 
-  A codelist with details to search for concepts ids
+  Optional data frame for looking up concept IDs.
 
 ## Methods
 
@@ -62,50 +63,67 @@ a set of patients to test analytical packages.
 
 ### Method `new()`
 
-Create a new chat to create JSON test sets for OMOP-CDM.
+Start a conversation with a model.
 
 #### Usage
 
     patientChat$new(
       system_prompt = NULL,
       model = "gpt-5.4",
+      PET = FALSE,
       jsonSchemaPath = NULL,
       echo = c("none", "output", "all"),
-      codelist_data = NULL
+      codelist_data = NULL,
+      provider = "openai",
+      maxTokens = NULL
     )
 
 #### Arguments
 
 - `system_prompt`:
 
-  Initial system prompt to impose behaviour to the LLM
+  Optional instructions for the model.
 
 - `model`:
 
-  Such as "gpt-5.3". For a complete list, call
-  patientChat\$availableModels()
+  Model ID from
+  [`availableModels()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/availableModels.md).
+  For Anthropic and Ollama, supply a model from the selected provider.
+
+- `PET`:
+
+  Include the Pregnancy Extension Table in the default schema.
 
 - `jsonSchemaPath`:
 
-  The JSON schema to structure output from LLM
+  Optional path to a JSON schema that overrides `PET`.
 
 - `echo`:
 
-  How the output will be displayed in the console
+  Console output mode passed to ellmer.
 
 - `codelist_data`:
 
-  A codelist with details to search for concepts ids
+  Optional data frame for looking up concept IDs.
+
+- `provider`:
+
+  One of `"openai"`, `"anthropic"` or `"ollama"`.
+
+- `maxTokens`:
+
+  Positive integer limiting output per response. By default Claude uses
+  16,384 tokens and other providers use their defaults.
 
 #### Returns
 
-A new `Person` object.
+A new `patientChat` object.
 
 ------------------------------------------------------------------------
 
 ### Method [`prompt()`](https://rdrr.io/r/utils/prompt.html)
 
-Prompt to request data from LLM API
+Generate or revise the test set.
 
 #### Usage
 
@@ -115,17 +133,25 @@ Prompt to request data from LLM API
 
 - `prompt`:
 
-  A query in character.
+  A description of the synthetic patients or requested changes.
+
+#### Returns
+
+The validated test set as a list, invisibly.
 
 ------------------------------------------------------------------------
 
 ### Method `json_response()`
 
-Output in JSON format
+Encode the current test set as JSON.
 
 #### Usage
 
     patientChat$json_response()
+
+#### Returns
+
+A JSON string.
 
 ------------------------------------------------------------------------
 
@@ -184,11 +210,15 @@ Saves the JSON test set to disk.
 
 ### Method [`availableModels()`](https://mi-erasmusmc.github.io/PatientGenerator/reference/availableModels.md)
 
-Retrieves available models from the LLM API.
+List the models available from this chat's provider.
 
 #### Usage
 
     patientChat$availableModels()
+
+#### Returns
+
+A character vector of model IDs.
 
 ------------------------------------------------------------------------
 
