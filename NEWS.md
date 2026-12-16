@@ -1,3 +1,10 @@
+# PatientGenerator 0.3.0
+
+* `patientDesigner()`, `getTestSets()`, `hecateClient()`, `hecateSearch()`,
+  `conceptSearchUI()` and `conceptSearchServer()` are deprecated. Install
+  PatientDesigner and use the same function names with `PatientDesigner::`.
+  Existing calls warn and forward to PatientDesigner with their original defaults.
+
 # PatientGenerator 0.2.5
 
 * `patientChat()` now includes a logical 'PET' parameter to add the Pregnancy Extension Table (PET) to the JSON schema.  

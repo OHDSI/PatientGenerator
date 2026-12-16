@@ -14,9 +14,8 @@ test_that("patientChat API flow creates loadable test set", {
   out_file <- file.path(tmp, "patient-chat-test.json")
   expect_true(file.exists(out_file))
 
-  cdm <- new_cdm()
-  expect_no_error(cdm$loadJsonTestSet(out_file))
-  expect_gte(nrow(cdm$person$data()), 1)
+  expect_no_error(test_set <- jsonlite::fromJSON(out_file))
+  expect_gte(nrow(test_set$person), 1)
 })
 
 test_that("patientChat switch PET false", {

@@ -1,4 +1,4 @@
-test_that("provider selection preserves the OpenAI API and Designer model refresh", {
+test_that("provider selection preserves the OpenAI API", {
   withr::local_envvar(c(OPENAI_API_KEY = "test", ANTHROPIC_API_KEY = "test"))
   testthat::local_mocked_bindings(
     models_openai = function() data.frame(id = "openai-test"),
@@ -13,12 +13,6 @@ test_that("provider selection preserves the OpenAI API and Designer model refres
   expect_error(patientChatNaive("one", "missing"), "openai-test")
   expect_error(patientChat$new(model = "missing"), "openai-test")
   expect_error(patientChat$new(maxTokens = -1), "max_tokens")
-
-  app <- patientDesigner(path = withr::local_tempdir(), includeChat = TRUE)
-  shiny::testServer(app$serverFuncSource(), {
-    session$setInputs(chat_model = "openai-test", refresh_chat_models = 1)
-    expect_match(chat_status(), "Loaded 1")
-  })
 })
 
 test_that("OpenAI receives the output token limit and preserves service errors", {

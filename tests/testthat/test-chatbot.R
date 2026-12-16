@@ -26,7 +26,6 @@ test_that("ellmer chat_structured output is loadable", {
   out_file <- tempfile(fileext = ".json")
   write(out_json, out_file)
 
-  cdm <- new_cdm()
-  expect_no_error(cdm$loadJsonTestSet(out_file))
-  expect_gte(nrow(cdm$person$data()), 1)
+  expect_no_error(test_set <- jsonlite::fromJSON(out_file))
+  expect_gte(nrow(test_set$person), 1)
 })

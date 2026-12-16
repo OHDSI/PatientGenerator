@@ -9,6 +9,7 @@
 #'   is included in the system prompt. All providers use local validation.
 #' @returns A `patientChat` object that keeps the conversation and the latest
 #'   validated response. A failed generation clears the response.
+#' @import dplyr
 #' @importFrom jsonlite fromJSON
 #' @importFrom checkmate assertCharacter assertFileExists assertDirectoryExists
 #' @importFrom tools file_path_sans_ext

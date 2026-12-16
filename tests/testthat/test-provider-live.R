@@ -16,9 +16,8 @@ test_that("a configured provider generates a reloadable pregnancy test set", {
     "Use empty arrays for all other tables. Return only the JSON object. No Markdown."
   ))
   generator$save("example", path = tmp)
-  cdm <- new_cdm()
-  cdm$loadJsonTestSet(file.path(tmp, "example.json"))
-  expect_equal(cdm$person$data()$person_id, 1)
-  expect_equal(cdm$observation_period$data()$person_id, 1)
-  expect_equal(cdm$pregnancy$data()$person_id, 1)
+  test_set <- jsonlite::fromJSON(file.path(tmp, "example.json"))
+  expect_equal(test_set$person$person_id, 1)
+  expect_equal(test_set$observation_period$person_id, 1)
+  expect_equal(test_set$pregnancy$person_id, 1)
 })
